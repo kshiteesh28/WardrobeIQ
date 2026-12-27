@@ -1,1 +1,70 @@
 # WardrobeIQ
+
+A local-first, personal menswear wardrobe and explainable outfit recommendation app. WardrobeIQ is designed as a responsive Progressive Web App, with no paid AI dependency for daily use.
+
+## Features
+
+- Take garment photos using the phone camera or select them from the gallery; client-side compression and dominant-color estimation.
+- Manage garment category, type, color, pattern, fabric, fit, warmth, formality, cost, availability and favorites.
+- Fifteen curated style definitions and six original AI-generated editorial reference photos. Upload your own inspiration photos and confirm aesthetic/palette tags.
+- C++20 compatibility scoring compiled to WebAssembly; TypeScript candidate enumeration, adaptive feedback, multi-item ranking and equivalent fallback scoring.
+- Explainable outfit ranking using occasion, temperature, compatibility, freshness, style and proportion preferences.
+- Compatibility graph with weighted pairwise relationships; utilization and cost-per-wear analytics.
+- Calendar, planned and worn outfits, ratings through stylist feedback and saved outfits.
+- Greedy constrained travel capsule planner and counterfactual shopping impact estimator.
+- Email/password authentication, account-separated IndexedDB persistence, private Supabase image storage and revision-aware cloud synchronization.
+- Responsive light/dark interface, app-shell offline caching, JSON backup and restore.
+
+## Production setup (one-time)
+
+1. **Rotate your database password** if it has ever been shared. The frontend does not use it. Never commit database passwords, service-role keys, API secrets or personal photographs.
+2. Open the Supabase project dashboard. In **SQL Editor**, create a new query and paste the complete contents of [supabase/schema.sql](supabase/schema.sql), then run it. This creates the account-specific state table and private image bucket with row-level policies. Do not disable RLS.
+3. In **Authentication → Providers**, ensure email authentication is enabled. Retain email confirmation if you want verified accounts.
+4. In **Authentication → URL Configuration**, set the Site URL to `https://kshiteesh28.github.io/WardrobeIQ/` and add that exact URL to redirect URLs. For local testing, add `http://localhost:5173/` or your local development URL.
+5. On GitHub, review and merge the development pull request. In **Settings → Pages**, set Source to **GitHub Actions**. Run **Deploy WardrobeIQ to GitHub Pages** from the main branch if it did not start automatically. The deploy workflow compiles the C++ engine and publishes the static build.
+6. Open the GitHub Pages URL once the deployment is green. Create an account with your email and password; confirm your email if required. For first-time setup, load the starter wardrobe in Wardrobe or import the existing local-device wardrobe under Settings.
+7. On Android Chrome, open the app and select **Install app / Add to Home screen**. No Mac or local server needs to run after deployment.
+
+The default public project URL and publishable key are configured in `src/storage.ts`. Publishable keys are intended for client apps and do not grant access to private rows or objects without a valid authenticated session and applicable access policies. To use another Supabase project, copy `.env.example` to `.env.local` and change the two values, or provide them at build time.
+
+## Local development
+
+Requirements: Node.js 24, npm, a C++20 compiler for native tests, optionally Emscripten (3.1.74 or compatible). GitHub Actions installs Emscripten automatically.
+
+```sh
+npm ci
+npm run test:native
+npm test
+npm run build:wasm  # optional locally; required for production CI
+npm run dev
+```
+
+```sh
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+The app is intentionally usable without authentication. In local mode the wardrobe is held on the current browser only; sign in and import local-device data if you want synchronization. The production build adds a service worker; after the first successful online load, the app shell, fonts, local records and cached photos work offline. Weather and cloud sync require connectivity. If an account's schema has not been configured, local changes remain on the device and the sync indicator reports the error. Do not remove the local browser cache before exporting a backup.
+
+## Architecture
+
+```text
+React / TypeScript UI and candidate search
+      ↓
+C++20 scoring (Emscripten → JavaScript glue + WASM)
+      ↓
+IndexedDB local state + private Supabase rows and photos
+```
+
+The engine scores colors, formality, patterns, silhouette, occasion, warmth, style, feedback and recent usage. TypeScript assembles candidate outfits from available tops, bottoms, shoes and suitable outerwear, then ranks them using the native scoring functions. Bounded candidate sets keep browser work manageable. The fallback matches native scoring formulas, and the UI displays which engine is loaded. The packing planner seeks additional unique outfits under an item cap; it is greedy, not a guarantee of mathematical optimality. Shopping results are approximate under the current style and occasion, and capped search.
+
+The Supabase table uses owner-based RLS and compare-and-swap revisions. Photos are stored under a user-ID folder in a private bucket and downloaded with authenticated requests. No service-role key is present. A locally cached account remains on that device after sign-out; use the explicit device-clear option in Settings on shared devices. Users can export their state with available cached photos as JSON and restore it. Cloud conflict resolution is explicit: back up first, then choose local or cloud state. Uploaded objects are immutable by content-derived path; superseded and orphaned images may consume storage until manually cleaned up in Supabase.
+
+## Intelligence limitations
+
+WardrobeIQ is a rule-based recommender with adaptive preference scores, not a pretrained fashion/vision model. Camera color estimation is heuristic and should be confirmed. Inspiration matching uses user-confirmed tags and colors; it does not infer individual garments from arbitrary screenshots. No automated virtual try-on, paid LLM calls, or automatic calendar access are included. Weather comes from Open-Meteo, with a manual temperature fallback. Body-proportion suggestions are general optional heuristics, not an assessment of physical appearance. The generated editorial reference contact sheet is an illustration of style aesthetics, not photographs of your actual garments.
+
+## License
+
+MIT — see LICENSE.
