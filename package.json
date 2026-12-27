@@ -4,20 +4,25 @@
   "description": "Personal wardrobe intelligence, offline-first",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/service-worker.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:native": "g++ -std=c++20 -Wall -Wextra -Werror engine/scoring.cpp engine/test.cpp -o /tmp/wardrobeiq-test && /tmp/wardrobeiq-test",
-    "build:wasm": "bash engine/build.sh"
+    "build:wasm": "bash engine/build.sh",
+    "test:e2e": "playwright test"
   },
   "type": "module",
   "dependencies": {
+    "@fontsource/dm-sans": "^6.0.0",
+    "@fontsource/playfair-display": "^6.0.1",
     "@supabase/supabase-js": "^2.121.0",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.1.2",

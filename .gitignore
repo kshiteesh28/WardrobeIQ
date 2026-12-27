@@ -5,3 +5,5 @@ dist/
 *.wasm
 public/engine/scoring.js
 .DS_Store
+test-results/
+playwright-report/
