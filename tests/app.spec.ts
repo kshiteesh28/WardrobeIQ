@@ -1,0 +1,22 @@
+import {test,expect} from '@playwright/test';
+test('wardrobe photo, styling, planning, shopping and offline persistence',async({page,isMobile})=>{
+ await page.route('https://geocoding-api.open-meteo.com/**',r=>r.fulfill({json:{results:[{name:'Champaign',admin1:'Illinois',country:'United States',latitude:40.1,longitude:-88.2}]}}));
+ await page.route('https://api.open-meteo.com/**',r=>r.fulfill({json:{current:{temperature_2m:18,weather_code:0}}}));
+ page.on('pageerror',e=>{throw e});
+ await page.goto('/');
+ await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();
+ await page.screenshot({path:'/tmp/wardrobeiq-home-'+(isMobile?'mobile':'desktop')+'.png'});
+ const navigate=async(name:string)=>{if(isMobile&&!['Today','Wardrobe','Stylist','Calendar'].includes(name)){await page.getByRole('button',{name:'More',exact:true}).click();await page.locator('.sidebar').getByRole('button',{name,exact:true}).click()}else if(isMobile){await page.locator('.mobile-nav').getByRole('button',{name,exact:true}).click()}else await page.locator('.sidebar').getByRole('button',{name,exact:true}).click()};
+ await navigate('Wardrobe');await expect(page.getByText('Navy jeans',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Add clothing',exact:true}).click();
+ let editor=page.getByRole('dialog');await editor.getByLabel('Item name').fill('Navy test shirt');await editor.getByRole('combobox',{name:'Type',exact:true}).selectOption('Shirt');await editor.locator('input[type=file]').nth(1).setInputFiles('public/style-editorial.webp');await expect(editor.getByAltText('Clothing photo')).toBeVisible();await editor.getByRole('combobox',{name:'Color',exact:true}).selectOption('Navy');await editor.getByRole('button',{name:'Save garment'}).click();
+ await page.getByRole('button',{name:'Add clothing',exact:true}).click();editor=page.getByRole('dialog');await editor.getByLabel('Item name').fill('White test sneakers');await editor.getByRole('combobox',{name:'Category',exact:true}).selectOption('Shoes');await editor.getByRole('combobox',{name:'Color',exact:true}).selectOption('White');await editor.getByRole('button',{name:'Save garment'}).click();
+ await expect(page.getByText('White test sneakers',{exact:true})).toBeVisible();
+ await navigate('Stylist');if(process.env.REQUIRE_WASM==='1')await expect(page.getByText('C++ / WebAssembly',{exact:true})).toBeVisible();await expect(page.locator('.outfit-card').first()).toBeVisible();await page.locator('.outfit-card').first().getByRole('button',{name:'Save',exact:true}).click();await page.locator('.outfit-card').first().getByRole('button',{name:'Like outfit',exact:true}).click();await page.locator('.outfit-card').first().getByRole('button',{name:'Log wear'}).click();
+ await navigate('Calendar');await expect(page.getByText('Worn',{exact:true}).first()).toBeVisible();await navigate('Packing');await expect(page.getByRole('heading',{name:'Your capsule'})).toBeVisible();
+ await navigate('Shopping');await page.getByRole('button',{name:'Evaluate item',exact:true}).click();editor=page.getByRole('dialog');await editor.getByLabel('Item name').fill('Olive polo');await editor.getByRole('combobox',{name:'Color',exact:true}).selectOption('Olive');await editor.getByRole('button',{name:'Analyze purchase'}).click();await expect(page.getByText('New viable outfits')).toBeVisible();
+ await navigate('Inspiration');await page.getByRole('button',{name:'Add reference',exact:true}).click();editor=page.getByRole('dialog');await editor.getByLabel('Title').fill('Weekend reference');await editor.getByRole('button',{name:'Save reference'}).click();await expect(page.getByText('Weekend reference',{exact:true})).toBeVisible();
+ await navigate('Insights');await expect(page.getByRole('heading',{name:'Compatibility graph'})).toBeVisible();
+ await page.evaluate(async()=>{await navigator.serviceWorker.ready});await page.waitForFunction(()=>!!navigator.serviceWorker.controller);await page.context().setOffline(true);await page.reload();await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();await navigate('Wardrobe');await expect(page.getByText('Navy test shirt',{exact:true})).toBeVisible();await expect(page.getByAltText('Navy test shirt')).toBeVisible();await page.context().setOffline(false);
+ await page.screenshot({path:'/tmp/wardrobeiq-'+(isMobile?'mobile':'desktop')+'.png',fullPage:true});
+});

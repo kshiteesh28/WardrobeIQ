@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env*
+!.env.example
+*.wasm
+public/engine/scoring.js
+.DS_Store
+test-results/
+playwright-report/
