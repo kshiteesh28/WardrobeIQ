@@ -11,6 +11,12 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
+      - name: Match Git object format to repository
+        shell: bash
+        run: |
+          if [ "${#GITHUB_SHA}" -eq 64 ]; then
+            echo 'GIT_DEFAULT_HASH=sha256' >> "$GITHUB_ENV"
+          fi
       - uses: actions/checkout@v4
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
