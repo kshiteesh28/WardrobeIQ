@@ -1,0 +1,1 @@
+{"name":"WardrobeIQ","short_name":"WardrobeIQ","description":"Your personal intelligent wardrobe","start_url":"./","scope":"./","display":"standalone","background_color":"#f5f1ea","theme_color":"#282b24","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
