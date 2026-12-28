@@ -1,0 +1,28 @@
+import {test,expect} from '@playwright/test';
+test('next outfit preserves neighboring cards; packing supports several occasions',async({page,isMobile})=>{
+ await page.route('https://geocoding-api.open-meteo.com/**',r=>r.fulfill({json:{results:[{name:'Champaign',admin1:'Illinois',latitude:40.1,longitude:-88.2}]}}));
+ await page.route('https://api.open-meteo.com/**',r=>r.fulfill({json:{current:{temperature_2m:18,apparent_temperature:18,weather_code:0}}}));
+ await page.goto('/');await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();
+ await page.evaluate(async()=>{
+  const common={fabric:'Cotton',fit:'Regular',warmth:1,formal:2,available:true,favorite:false,price:0,notes:'',created:'2026-12-27',pattern:'Solid'};
+  const items=[['Top','Full-sleeve shirt','Cream'],['Top','T-shirt','Black'],['Top','Polo','Burgundy'],['Top','Sweatshirt','Coffee'],['Top','Half-sleeve shirt','Navy'],['Bottom','Chinos','Moss'],['Bottom','Trousers','Slate'],['Bottom','Jeans','Black'],['Shoes','Sneakers','Beige'],['Shoes','Dress shoes','Brown']].map(([category,kind,color],i)=>({...common,id:'garment-'+i,category,kind,color,name:color+' '+kind}));
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('wardrobeiq-v1',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
+  const state={items,wear:[],inspiration:[],profile:{height:165,proportions:true,city:'Champaign, IL',dark:false,style:'Smart casual',temperature:18},feedback:{},saved:[]};
+  await new Promise<void>((resolve,reject)=>{const tx=db.transaction('profiles','readwrite');tx.objectStore('profiles').put({state,revision:0,dirty:false},'local');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)});db.close();
+ });
+ await page.reload();await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();
+ await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Stylist',exact:true}).click();
+ const cards=page.locator('.outfit-card');await expect(cards.nth(1)).toBeVisible();
+ const first=await cards.first().locator('.outfit-pieces').innerText(), second=await cards.nth(1).locator('.outfit-pieces').innerText();
+ await cards.first().getByRole('button',{name:'Next option'}).click();
+ await expect(cards.first().locator('.outfit-pieces')).not.toHaveText(first);
+ await expect(cards.nth(1).locator('.outfit-pieces')).toHaveText(second);
+ if(isMobile)await page.getByRole('button',{name:'More',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Packing',exact:true}).click();
+ for(const label of ['Party','Smart casual','Cafe / coffee','Restaurant / dinner']){
+  const chip=page.getByRole('button',{name:label,exact:true});await chip.click();await expect(chip).toHaveAttribute('aria-pressed','true');
+ }
+ await expect(page.getByRole('button',{name:'Travel',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByText('Occasions covered',{exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Your capsule'})).toBeVisible();
+});
