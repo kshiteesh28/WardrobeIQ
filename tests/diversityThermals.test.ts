@@ -61,3 +61,24 @@ test('thermals count for insulation, never replace visible tops or pants, and ar
  const legacy={...thermalPants,kind:'Joggers',name:'Black thermal pant',imagePath:'kept.png'};
  assert.equal(normalizeGarmentType(legacy).kind,'Thermal pants');assert.equal(normalizeGarmentType(legacy).imagePath,'kept.png');
 });
+
+test('preppy full-sleeve collared shirt with sweatshirt exposes collar and cuff accents without redundant tees',()=>{
+ const half={...shirt,id:'half',kind:'Half-sleeve shirt'};
+ const unknown={...shirt,id:'unknown',kind:'Shirt'};
+ const long={...unknown,id:'long',analysis:{version:2,sleeve:'long',neckline:'collared'}};
+ assert.ok(canLayer(shirt,sweatshirt,'Smart casual',18,'mid'));
+ assert.ok(canLayer(long,sweatshirt,'Campus',18,'mid'));
+ for(const base of [round,tee,half,unknown,{...shirt,fit:'Oversized' as const}])assert.equal(canLayer(base,sweatshirt,'Casual',18,'mid'),false);
+ assert.equal(canLayer(shirt,sweatshirt,'Interview',18,'mid'),false);
+ assert.equal(canLayer(shirt,sweatshirt,'Casual',26,'mid'),false);
+ assert.equal(canLayer(shirt,{...sweatshirt,analysis:{version:2,neckline:'high neck'}},'Casual',18,'mid'),false);
+ const s=state(shirt,sweatshirt,jeans,boots,coat,thermal,thermalPants);
+ const looks=generate(s,'Smart casual','Old money',18,12,sweatshirt.id,undefined,undefined,'Layered');
+ const look=looks.find(o=>o.ids.includes(shirt.id)&&o.ids.includes(sweatshirt.id));
+ assert.ok(look);assert.equal(look.pieces?.find(p=>p.id===shirt.id)?.role,'Base');
+ assert.match(look.pieces?.find(p=>p.id===shirt.id)?.wear||'',/Full tuck.*collar visible.*full-length/);
+ assert.match(look.pieces?.find(p=>p.id===sweatshirt.id)?.wear||'',/untucked.*1–2 cm.*fold each shirt cuff once/);
+ assert.ok(look.reasons.includes('Preppy layering: visible shirt collar and cuffs'));
+ const winter=generate(s,'Casual','Winter layering',-1,12,sweatshirt.id,undefined,undefined,'Layered',true);
+ assert.ok(winter.some(o=>o.ids.includes(shirt.id)&&o.ids.includes(sweatshirt.id)&&o.ids.includes(coat.id)&&o.ids.includes(thermal.id)));
+});
