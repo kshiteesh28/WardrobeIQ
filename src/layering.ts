@@ -47,13 +47,13 @@ export function layerQuality(inner:Item,outer:Item){
  const pattern=patternHarmony(inner,outer),color=colorHarmony(inner,outer);
  return .55*color+.45*pattern+(patternStrength(outer)>.35&&inner.pattern==='Solid'?7:0)-(isBulk(inner)&&isBulk(outer)?12:0)+(outer.kind==='Sweatshirt'&&cuffableShirt(inner)&&colorFamily(inner.color)!==colorFamily(outer.color)?4:0);
 }
-export function layerLabel(inner:Item,upper:Item):string{
+export function layerLabel(inner:Item,upper:Item,temp=18):string{
  if(baseKind(upper.kind)==='Shirt'||upper.kind==='Overshirt')return 'Wear open over '+inner.name;
  if(upper.kind==='Cardigan')return 'Wear open or loosely buttoned';
  if(upper.kind==='Sweatshirt'&&cuffableShirt(inner))return 'Keep the sweatshirt untucked. Show the shirt collar neatly above the neckline and leave about 1–2 cm of the shirt cuffs visible; optionally fold each shirt cuff once over the sweatshirt cuff. Keep both wrists even and check for comfortable sleeve room.';
  if(upper.kind==='Sweater'||upper.kind==='Knit vest'||upper.kind==='Sweatshirt')return baseKind(inner.kind)==='Shirt'?((sleeveOf(inner)!=='Full sleeve')?'Show the shirt collar':'Show collar and cuffs'):'Wear over the base layer';
  if(upper.kind==='Blazer')return 'Wear over '+inner.name+'; check shoulder fit';
- if(upper.kind==='Trench coat')return 'Wear open in mild, dry weather to frame the inner layers. If belted, tie the belt neatly at the back when open; when closed, use a relaxed knot at the natural waist. Keep lapels flat and sleeves smooth; check that the hem and shoulders do not overwhelm your frame. Use the collar and fastening for wind or rain only if the fabric offers protection.';
+ if(upper.kind==='Trench coat')return temp<12?'Fasten the coat outdoors over the insulating layers. If belted, tie it at the natural waist without restricting movement; keep the lapels and cuffs neat. Use a scarf and keep the coat closed against wind. Check actual insulation and weather protection before prolonged exposure.':'Wear open in mild, dry weather to frame the inner layers. If belted, tie the belt neatly at the back when open; when closed, use a relaxed knot at the natural waist. Keep lapels flat and sleeves smooth; check that the hem and shoulders do not overwhelm your frame. Use the collar and fastening for wind or rain only if the fabric offers protection.';
  if(upper.kind==='Jacket'||upper.kind==='Coat')return 'Wear over the inner layer'+(upper.kind==='Coat'?'; close outdoors for warmth':'');
  return 'Wear over the base layer';
 }
@@ -61,7 +61,7 @@ export function outfitPieces(stack:LayerStack,bottom:Item,shoe:Item,accessories:
  const {base,mid,outer}=stack;
  return [...(thermalTop?[{id:thermalTop.id,role:'Thermal top' as const,wear:'Wear next to skin beneath the visible top; tuck into the waistband.'}]:[]),{id:base.id,role:'Base',wear:baseWear(stack,bottom,occasion,temp,height,proportions)},
  ...(mid?[{id:mid.id,role:'Midlayer' as const,wear:layerLabel(base,mid)}]:[]),
- ...(outer?[{id:outer.id,role:'Outer layer' as const,wear:temp<12?layerLabel(mid||base,outer)+'; fasten outdoors for warmth':layerLabel(mid||base,outer)}]:[]),
+ ...(outer?[{id:outer.id,role:'Outer layer' as const,wear:temp<12&&outer.kind!=='Trench coat'?layerLabel(mid||base,outer,temp)+'; fasten outdoors for warmth':layerLabel(mid||base,outer,temp)}]:[]),
  ...(thermalPants?[{id:thermalPants.id,role:'Thermal pants' as const,wear:'Wear beneath the long pants; check there is room to move without bunching.'}]:[]),{id:bottom.id,role:'Bottom',wear:bottomWear(bottom,shoe,temp)},{id:shoe.id,role:'Shoes',wear:shoeWear(shoe,temp)},...accessories.map(i=>({id:i.id,role:'Accessory' as const,wear:accessoryWear(i,shoe,temp)}))];
 }
 export function layerReason(s:LayerStack){const upper=s.mid||s.outer;if(!upper)return '';if(s.outer?.kind==='Trench coat'&&!s.mid)return 'Structured trench coat frames the base outfit';if(baseKind(upper.kind)==='Shirt'||upper.kind==='Overshirt')return 'Open shirt over a base layer';if(upper.kind==='Knit vest')return 'Knit vest over base';if(upper.kind==='Cardigan')return 'Open knit layering';if(upper.kind==='Sweatshirt'&&cuffableShirt(s.base))return 'Preppy layering: visible shirt collar and cuffs';if(upper.kind==='Sweater'||upper.kind==='Sweatshirt')return baseKind(s.base.kind)==='Shirt'?'Collared shirt under a knit':'Base and pullover';return s.mid&&s.outer?'Three coordinated upper layers':'Intentional outer layer'}
