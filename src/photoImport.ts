@@ -1,5 +1,5 @@
 import {guardGraphic,type PatternEvidence} from './patternRecognition.ts';
-import {newItem,type Item} from './model.ts';
+import {newItem,normalizeGarmentType,type Item} from './model.ts';
 import {compressPhoto,readPatternEvidence} from './storage.ts';
 
 let worker:Worker|undefined;
@@ -27,7 +27,7 @@ export async function importPhoto(file:File,onProgress:(status:string)=>void,onP
 }
 
 export function withRecognition(base:Item,predicted:Partial<Item>):Item{
- const item={...base,...predicted};
+ const item=normalizeGarmentType({...base,...predicted});
  return {...item,name:[item.color,item.pattern!=='Unknown'&&item.pattern!=='Solid'?item.pattern.toLowerCase():'',item.category==='Unclassified'?'garment':item.kind.toLowerCase()].filter(Boolean).join(' ')};
 }
 

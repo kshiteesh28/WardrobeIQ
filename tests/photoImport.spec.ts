@@ -61,3 +61,15 @@ test('recheck previously mislabelled plain shirt without changing its photo or o
  const card=page.locator('.item-card').filter({hasText:'Olive shirt'});
  await expect(card.getByRole('button',{name:'Remove favorite'})).toBeVisible();
 });
+
+test('oversized T-shirt photo import sets the correct type and fit, and Tank is not selectable',async({page})=>{
+ await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{category:"Top",kind:"Oversized T-shirt",pattern:"Solid",fabric:"Cotton",warmth:1,formal:1,recognition:"vision"}})'}));
+ await page.goto('/');await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await page.getByRole('button',{name:'Add garment',exact:true}).first().click();
+ await page.getByRole('dialog').locator('input[type=file]').nth(1).setInputFiles(image);
+ await expect(page.getByRole('heading',{name:'My wardrobe'})).toBeVisible();
+ await page.getByRole('button',{name:'Edit Olive oversized t-shirt',exact:true}).click();
+ const editor=page.getByRole('dialog');await expect(editor.getByRole('combobox',{name:'Type',exact:true})).toHaveValue('Oversized T-shirt');
+ await expect(editor.getByRole('combobox',{name:'Fit',exact:true})).toHaveValue('Oversized');
+ await expect(editor.getByRole('option',{name:'Tank',exact:true})).toHaveCount(0);
+});
