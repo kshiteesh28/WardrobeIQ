@@ -10,7 +10,7 @@ if(env.backends.onnx.wasm){
 }
 const model='Xenova/clip-vit-base-patch32';
 const types:[string,Category,string,number,number][]=[
- ['button-down collared shirt','Top','Shirt',2,3],['short sleeve T-shirt','Top','T-shirt',1,1],['polo shirt','Top','Polo',1,2],['knitted sweater or pullover','Top','Sweater',3,2],['hooded sweatshirt','Top','Hoodie',3,1],['sleeveless tank top','Top','Tank',1,0],
+ ['button-down collared shirt','Top','Shirt',2,3],['regular fit short sleeve crew-neck T-shirt','Top','T-shirt',1,1],['oversized boxy loose-fitting short sleeve T-shirt with dropped shoulders','Top','Oversized T-shirt',1,1],['polo shirt','Top','Polo',1,2],['knitted sweater or pullover','Top','Sweater',3,2],['hooded sweatshirt','Top','Hoodie',3,1],
  ['denim jeans','Bottom','Jeans',2,1],['tailored dress trousers','Bottom','Trousers',2,3],['cotton chino pants','Bottom','Chinos',2,2],['cargo pants with large side utility pockets','Bottom','Cargo pants',2,1],['shorts','Bottom','Shorts',1,1],['sweatpants or joggers','Bottom','Joggers',2,0],
  ['sneakers or trainers','Shoes','Sneakers',1,1],['loafers','Shoes','Loafers',1,3],['boots','Shoes','Boots',3,2],['formal lace-up dress shoes','Shoes','Dress shoes',1,4],['sandals','Shoes','Sandals',0,1],
  ['casual jacket','Outerwear','Jacket',3,2],['suit blazer','Outerwear','Blazer',2,4],['winter coat or parka','Outerwear','Coat',4,3],['knitted cardigan','Outerwear','Cardigan',3,2],
@@ -36,10 +36,15 @@ self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patte
   const [kind]=await classify(types.map(x=>x[0]));
   const record=types.find(x=>x[0]===kind?.label);
   if(!record||kind.score<.20||record[1]==='Unclassified')throw Error('Clothing type uncertain');
+  let garmentKind=record[2];
+  if(garmentKind==='Oversized T-shirt'||garmentKind==='T-shirt'){
+   const [cut]=await classify(['oversized loose boxy T-shirt with visibly dropped shoulder seams and wide sleeves','regular fit T-shirt with standard shoulder seams and regular sleeves']);
+   garmentKind=cut?.label.startsWith('oversized')&&cut.score>=.75?'Oversized T-shirt':'T-shirt';
+  }
   const pattern=await classifyPattern();
   const [fabric]=await classify(['cotton fabric','denim fabric','linen fabric','wool fabric','leather material','synthetic polyester fabric','unidentifiable material']);
   const fabricMap:Record<string,string>={'cotton fabric':'Cotton','denim fabric':'Denim','linen fabric':'Linen','wool fabric':'Wool','leather material':'Leather','synthetic polyester fabric':'Synthetic'};
-  const result:Partial<Item>={category:record[1],kind:record[2],warmth:record[3],formal:record[4],pattern,fabric:fabric&&fabric.score>=.45?fabricMap[fabric.label]||'Other':'Other',recognition:'vision',recognitionNote:'Visual estimates; exact fabric, fit and warmth cannot be verified from a photo.'};
+  const result:Partial<Item>={category:record[1],kind:garmentKind,fit:garmentKind==='Oversized T-shirt'?'Oversized':'Regular',warmth:record[3],formal:record[4],pattern,fabric:fabric&&fabric.score>=.45?fabricMap[fabric.label]||'Other':'Other',recognition:'vision',recognitionNote:'Visual estimates; exact fabric, fit and warmth cannot be verified from a photo.'};
   self.postMessage({result});
  }catch{loading=undefined;self.postMessage({error:'Clothing recognition unavailable or uncertain.'})}
 };
