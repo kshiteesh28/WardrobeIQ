@@ -68,3 +68,7 @@ WardrobeIQ is a rule-based recommender with adaptive preference scores, not a pr
 ## License
 
 MIT — see LICENSE.
+
+## Earth-tone edit photo credits
+
+The Inspiration page includes ten curated real-life outfits from Pexels, with source links and photographer names on each card. The photographs are used under the [Pexels License](https://www.pexels.com/license/); the people depicted do not endorse WardrobeIQ. Reference images are served with the app and cached offline, while saving a look synchronizes its metadata rather than uploading duplicate public images. Recreate uses confirmed style, occasion and palette tags, not automatic image recognition.
