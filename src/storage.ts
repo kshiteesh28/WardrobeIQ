@@ -1,5 +1,6 @@
+import {detectColors,type DetectedColor} from './photoColors.ts';
 import {createClient} from '@supabase/supabase-js';
-import {initialState,colors,palette,type State,type Color} from './model.ts';
+import {initialState,colors,type State,type Color} from './model.ts';
 export const supabase=createClient(import.meta.env.VITE_SUPABASE_URL||'https://bddmztoxtqkfdsljdykz.supabase.co',import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||'sb_publishable_OUT98ACOU6Tmvc8R8cKENA_fzVuY3Fe');
 export interface Snapshot {state:State;revision:number;dirty:boolean}
 const db=new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('wardrobeiq-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('profiles');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
@@ -8,12 +9,11 @@ export async function saveLocal(key:string,snap:Snapshot){const d=await db;retur
 export async function clearLocal(key:string){const d=await db;return new Promise<void>((res,rej)=>{const tx=d.transaction('profiles','readwrite');tx.objectStore('profiles').delete(key);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
 const bucket=()=>supabase.storage.from('wardrobe-private');
 function dataUrl(blob:Blob):Promise<string>{return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(r.error);r.readAsDataURL(blob)})}
-export async function compressPhoto(file:File):Promise<{photo:string;color:Color}>{
+export async function compressPhoto(file:File):Promise<{photo:string;color:Color;detectedColors:DetectedColor[]}>{
  if(!file.type.startsWith('image/'))throw Error('Select an image file.');
  if(file.size>35*1024*1024)throw Error('Choose an image smaller than 35 MB.');
  const img=new Image();const url=URL.createObjectURL(file);try{img.src=url;await img.decode();const scale=Math.min(1,1080/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
- const photo=canvas.toDataURL('image/webp',.78);const sample=document.createElement('canvas');sample.width=32;sample.height=32;const sc=sample.getContext('2d')!;sc.drawImage(canvas,canvas.width*.25,canvas.height*.25,canvas.width*.5,canvas.height*.5,0,0,32,32);const pixels=sc.getImageData(0,0,32,32).data;let r=0,g=0,b=0;for(let i=0;i<pixels.length;i+=4){r+=pixels[i];g+=pixels[i+1];b+=pixels[i+2]}r/=1024;g/=1024;b/=1024;
- const color=[...colors].sort((a,bColor)=>{const dist=(c:Color)=>{const h=palette[c].slice(1);return (parseInt(h.slice(0,2),16)-r)**2+(parseInt(h.slice(2,4),16)-g)**2+(parseInt(h.slice(4,6),16)-b)**2};return dist(a)-dist(bColor)})[0];return {photo,color};
+ const photo=canvas.toDataURL('image/webp',.78);const sample=document.createElement('canvas');sample.width=96;sample.height=96;const sc=sample.getContext('2d')!;sc.drawImage(canvas,0,0,96,96);const detectedColors=detectColors(sc.getImageData(0,0,96,96).data,96,96);return {photo,color:detectedColors[0]?.color||'Grey',detectedColors};
  }finally{URL.revokeObjectURL(url)}
 }
 type PhotoRecord={id:string;photo?:string;imagePath?:string};
