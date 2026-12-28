@@ -1,3 +1,4 @@
+import {inspectPattern,type PatternEvidence} from './patternRecognition.ts';
 import {detectColors,type DetectedColor} from './photoColors.ts';
 import {createClient} from '@supabase/supabase-js';
 import {initialState,colors,type State,type Color} from './model.ts';
@@ -9,11 +10,11 @@ export async function saveLocal(key:string,snap:Snapshot){const d=await db;retur
 export async function clearLocal(key:string){const d=await db;return new Promise<void>((res,rej)=>{const tx=d.transaction('profiles','readwrite');tx.objectStore('profiles').delete(key);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
 const bucket=()=>supabase.storage.from('wardrobe-private');
 function dataUrl(blob:Blob):Promise<string>{return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(r.error);r.readAsDataURL(blob)})}
-export async function compressPhoto(file:File):Promise<{photo:string;color:Color;detectedColors:DetectedColor[]}>{
+export async function compressPhoto(file:File):Promise<{photo:string;color:Color;detectedColors:DetectedColor[];patternEvidence:PatternEvidence}>{
  if(!file.type.startsWith('image/'))throw Error('Select an image file.');
  if(file.size>35*1024*1024)throw Error('Choose an image smaller than 35 MB.');
  const img=new Image();const url=URL.createObjectURL(file);try{img.src=url;await img.decode();const scale=Math.min(1,1080/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
- const photo=canvas.toDataURL('image/webp',.78);const sample=document.createElement('canvas');sample.width=96;sample.height=96;const sc=sample.getContext('2d')!;sc.drawImage(canvas,0,0,96,96);const detectedColors=detectColors(sc.getImageData(0,0,96,96).data,96,96);return {photo,color:detectedColors[0]?.color||'Grey',detectedColors};
+ const photo=canvas.toDataURL('image/webp',.78);const sample=document.createElement('canvas');sample.width=96;sample.height=96;const sc=sample.getContext('2d')!;sc.drawImage(canvas,0,0,96,96);const pixels=sc.getImageData(0,0,96,96).data;const detectedColors=detectColors(pixels,96,96);return {photo,color:detectedColors[0]?.color||'Grey',detectedColors,patternEvidence:inspectPattern(pixels,96,96)};
  }finally{URL.revokeObjectURL(url)}
 }
 type PhotoRecord={id:string;photo?:string;imagePath?:string};
@@ -43,3 +44,7 @@ export function validState(data:unknown):data is State{
 }
 export function exportBackup(state:State){const portable={...state,items:state.items.map(({imagePath,...i})=>i),inspiration:state.inspiration.map(({imagePath,...i})=>i)};const url=URL.createObjectURL(new Blob([JSON.stringify({format:'wardrobeiq-v1',state:portable},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='WardrobeIQ-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 export async function readBackup(file:File){const obj=JSON.parse(await file.text());if(obj.format!=='wardrobeiq-v1'||!validState(obj.state))throw Error('Invalid WardrobeIQ backup.');return obj.state as State}
+
+export async function readPatternEvidence(photo:string):Promise<PatternEvidence>{
+ const img=new Image();img.src=photo;await img.decode();const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,96,96);ctx.drawImage(img,0,0,96,96);return inspectPattern(ctx.getImageData(0,0,96,96).data,96,96);
+}

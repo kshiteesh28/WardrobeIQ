@@ -1,4 +1,5 @@
 import {env,pipeline,type ZeroShotImageClassificationPipeline} from '@huggingface/transformers';
+import {patternLabels,graphicPrompt,plainPrompt,otherPrompt,resolvePattern,type PatternEvidence} from './patternRecognition.ts';
 import type {Category,Item} from './model.ts';
 
 env.allowLocalModels=false;
@@ -15,11 +16,10 @@ const types:[string,Category,string,number,number][]=[
  ['casual jacket','Outerwear','Jacket',3,2],['suit blazer','Outerwear','Blazer',2,4],['winter coat or parka','Outerwear','Coat',4,3],['knitted cardigan','Outerwear','Cardigan',3,2],
  ['belt','Accessory','Belt',0,2],['wristwatch','Accessory','Watch',0,2],['scarf','Accessory','Scarf',2,2],['hat or cap','Accessory','Hat',1,1],['bag or backpack','Accessory','Bag',0,1],['non-clothing object or whole outfit with several garments','Unclassified','Other',0,0]
 ];
-const patternLabels:Record<string,string>={'plain solid single color fabric':'Solid','striped fabric':'Striped','checked or plaid fabric':'Checked','graphic illustration or logo printed shirt':'Graphic','floral print fabric':'Floral','paisley print fabric':'Paisley','geometric print fabric':'Geometric','abstract multicolor printed fabric':'Abstract','polka dot print':'Polka dot','animal print fabric':'Animal print','camouflage print':'Camouflage','color blocked fabric':'Color block','embroidered garment':'Embroidered','textured knit fabric':'Textured','allover printed clothing':'Printed'};
 let loading:Promise<ZeroShotImageClassificationPipeline>|undefined;
 const createClassifier=pipeline as unknown as (task:string,name:string,options:{device:string;dtype:string;revision:string;progress_callback:(p:{status:string;progress:number})=>void})=>Promise<ZeroShotImageClassificationPipeline>;
 type Prediction={label:string;score:number};
-self.onmessage=async(e:MessageEvent<{photo:string}>)=>{
+self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patternOnly?:boolean}>)=>{
  try{
   loading??=createClassifier('zero-shot-image-classification',model,{device:'wasm',dtype:'q8',revision:'6b7c523703ae26e39be4b03774966f8571c7f523',progress_callback:p=>{if(p.status==='progress')self.postMessage({progress:'Downloading recognition model… '+Math.round(p.progress)+'%'})}});
   const classifier=await loading;
@@ -27,13 +27,19 @@ self.onmessage=async(e:MessageEvent<{photo:string}>)=>{
   async function classify(labels:string[]):Promise<Prediction[]>{
    return await classifier(e.data.photo,labels) as Prediction[];
   }
+  async function classifyPattern(){
+   const votes=await classify(Object.keys(patternLabels));
+   const verification=votes[0]?.label===graphicPrompt?await classify([graphicPrompt,plainPrompt,otherPrompt]):[];
+   return resolvePattern(votes,e.data.evidence,verification);
+  }
+  if(e.data.patternOnly){self.postMessage({result:{pattern:await classifyPattern()}});return}
   const [kind]=await classify(types.map(x=>x[0]));
   const record=types.find(x=>x[0]===kind?.label);
   if(!record||kind.score<.20||record[1]==='Unclassified')throw Error('Clothing type uncertain');
-  const [pattern]=await classify(Object.keys(patternLabels));
+  const pattern=await classifyPattern();
   const [fabric]=await classify(['cotton fabric','denim fabric','linen fabric','wool fabric','leather material','synthetic polyester fabric','unidentifiable material']);
   const fabricMap:Record<string,string>={'cotton fabric':'Cotton','denim fabric':'Denim','linen fabric':'Linen','wool fabric':'Wool','leather material':'Leather','synthetic polyester fabric':'Synthetic'};
-  const result:Partial<Item>={category:record[1],kind:record[2],warmth:record[3],formal:record[4],pattern:pattern&&pattern.score>=.20?patternLabels[pattern.label]:'Unknown',fabric:fabric&&fabric.score>=.45?fabricMap[fabric.label]||'Other':'Other',recognition:'vision',recognitionNote:'Visual estimates; exact fabric, fit and warmth cannot be verified from a photo.'};
+  const result:Partial<Item>={category:record[1],kind:record[2],warmth:record[3],formal:record[4],pattern,fabric:fabric&&fabric.score>=.45?fabricMap[fabric.label]||'Other':'Other',recognition:'vision',recognitionNote:'Visual estimates; exact fabric, fit and warmth cannot be verified from a photo.'};
   self.postMessage({result});
  }catch{loading=undefined;self.postMessage({error:'Clothing recognition unavailable or uncertain.'})}
 };
