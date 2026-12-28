@@ -1,6 +1,8 @@
 import {test,expect} from '@playwright/test';
 test.use({serviceWorkers:'block'});
 test('stylist can layer two existing tops and show the wearing order',async({page,isMobile})=>{
+ await page.route('https://geocoding-api.open-meteo.com/**',r=>r.fulfill({json:{results:[{name:'Champaign',admin1:'Illinois',country:'United States',latitude:40.1,longitude:-88.2}]}}));
+ await page.route('https://api.open-meteo.com/**',r=>r.fulfill({json:{current:{temperature_2m:4,apparent_temperature:-1,weather_code:0}}}));
  await page.goto('/');await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
  await page.evaluate(async()=>{
   const canvas=document.createElement('canvas');canvas.width=50;canvas.height=50;const ctx=canvas.getContext('2d')!;ctx.fillStyle='white';ctx.fillRect(0,0,50,50);
@@ -14,11 +16,14 @@ test('stylist can layer two existing tops and show the wearing order',async({pag
  await page.reload();await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
  await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Stylist',exact:true}).click();
  await page.getByRole('combobox',{name:'Occasion',exact:true}).selectOption('Casual');
- await page.getByLabel('Aesthetic',{exact:true}).selectOption('Streetwear');
+ await expect(page.getByText(/Styling for -1°C/)).toBeVisible();
+ await expect(page.getByRole('heading',{name:'No weather-appropriate outfit found'})).toBeVisible();
+ await page.getByLabel('Style (optional)',{exact:true}).selectOption('Streetwear');
  await page.getByLabel('Temperature (°C)',{exact:true}).fill('20');
  await page.getByRole('combobox',{name:'Layering',exact:true}).selectOption('Layered');
  const first=page.locator('.outfit-card').first();
  await expect(first.getByAltText('Black T-shirt')).toBeVisible();await expect(first.getByAltText('White polka-dot shirt')).toBeVisible();await expect(first.getByAltText('Black jeans')).toBeVisible();
+ await expect(first.getByText(/Black T-shirt: Full tuck/)).toBeVisible();
  await expect(first.getByText('Midlayer',{exact:true})).toBeVisible();await expect(first.getByText('White polka-dot shirt: Wear open over Black T-shirt')).toBeVisible();
  await page.getByRole('combobox',{name:'Layering',exact:true}).selectOption('Minimal layers');
  await expect(page.locator('.outfit-card').filter({has:page.getByAltText('Black T-shirt')}).filter({has:page.getByAltText('White polka-dot shirt')})).toHaveCount(0);
