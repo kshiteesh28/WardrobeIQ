@@ -62,8 +62,10 @@ test('analyze downloads a cloud-only photo even when initial hydration failed',a
  const auth=page.getByRole('dialog');await auth.getByLabel('Email address').fill(user.email);await auth.getByLabel('Password',{exact:true}).fill('test-password-not-real');await auth.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page.getByRole('button',{name:'Wardrobe pieces 1'})).toBeVisible();
  await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
- await expect(page.getByText(/1 stored photo analyzed/)).toBeVisible();
  await expect(page.getByAltText('White shirt',{exact:true})).toBeVisible();
+ if(isMobile)await page.locator('.mobile-nav').getByRole('button',{name:'More',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Settings',exact:true}).click();
+ await expect(page.getByText(/1 stored photo analyzed/)).toBeVisible();
  await expect(page.getByRole('button',{name:'Reanalyze saved photos',exact:true})).toBeEnabled();
  await expect.poll(()=>row.payload.items[0].analysis?.version).toBe(2);
  expect(row.payload.items[0].imagePath).toBe(photoPath);expect(row.payload.items[0].name).toBe('White shirt');expect(uploads).toBe(0);expect(downloads).toBeGreaterThanOrEqual(2);
