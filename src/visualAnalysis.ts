@@ -37,12 +37,18 @@ export function resolveVisualAnalysis(category:Category|'reference',votes:Predic
  if(evidence&&evidence.sampleCount>=250&&(evidence.plainLikely||evidence.contrast))analysis.patternIntensity=evidence.plainLikely?0:Math.min(1,Math.round(evidence.edgeFraction*600)/100);
  return analysis;
 }
-// Reanalysis enriches existing records without ever overwriting explicit garment labels.
-export function applyVisualAnalysis(current:Item,original:Item,analysis:VisualAnalysis):Item{
- if(current.id!==original.id||current.photo!==original.photo||current.imagePath!==original.imagePath||current.category!==original.category||current.kind!==original.kind)return current;
- return {...current,analysis};
+// A photo may be hydrated by cloud sync while a scan is running. Accept only the
+// same photo/path; a replacement or deleted record must never receive stale analysis.
+export function sameStoredPhoto(current:{id:string;photo?:string;imagePath?:string},original:{id:string;photo?:string;imagePath?:string},loaded?:string):boolean{
+ if(current.id!==original.id||current.imagePath!==original.imagePath)return false;
+ if(current.photo===original.photo)return true;
+ return !!original.imagePath&&!original.photo&&!!loaded&&current.photo===loaded;
 }
-export function applyReferenceAnalysis(current:Inspiration,original:Inspiration,analysis:VisualAnalysis):Inspiration{
- if(current.id!==original.id||current.photo!==original.photo||current.imagePath!==original.imagePath)return current;
- return {...current,analysis};
+export function applyVisualAnalysis(current:Item,original:Item,analysis:VisualAnalysis,loaded?:string):Item{
+ if(!sameStoredPhoto(current,original,loaded)||current.category!==original.category||current.kind!==original.kind)return current;
+ return {...current,photo:current.photo||loaded,analysis};
+}
+export function applyReferenceAnalysis(current:Inspiration,original:Inspiration,analysis:VisualAnalysis,loaded?:string):Inspiration{
+ if(!sameStoredPhoto(current,original,loaded))return current;
+ return {...current,photo:current.photo||loaded,analysis};
 }
