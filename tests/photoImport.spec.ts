@@ -96,6 +96,9 @@ test('stored photo analysis enriches corrections and persists without reupload',
  await page.reload();await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
  await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
  await expect(page.getByText('collared · smooth')).toBeVisible();
- await expect(page.getByRole('button',{name:'Analyze saved photos'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Reanalyze saved photos',exact:true})).toBeEnabled();
+ await page.getByRole('button',{name:'Reanalyze saved photos',exact:true}).click();
+ await expect(page.getByText(/1 stored photo analyzed/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'Reanalyze saved photos',exact:true})).toBeEnabled();
  await expect(page.getByAltText('White shirt',{exact:true})).toHaveAttribute('src',original!);
 });

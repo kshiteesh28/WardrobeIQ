@@ -10,6 +10,13 @@ export async function saveLocal(key:string,snap:Snapshot){const d=await db;retur
 export async function clearLocal(key:string){const d=await db;return new Promise<void>((res,rej)=>{const tx=d.transaction('profiles','readwrite');tx.objectStore('profiles').delete(key);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
 const bucket=()=>supabase.storage.from('wardrobe-private');
 function dataUrl(blob:Blob):Promise<string>{return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(r.error);r.readAsDataURL(blob)})}
+/** Retrieve an existing private object using the authenticated user's storage policy. */
+export async function downloadStoredPhoto(uid:string,path:string):Promise<string>{
+ if(!uid||!path.startsWith(uid+'/'))throw Error('Sign in to the account that owns this photo.');
+ const {data,error}=await bucket().download(path);
+ if(error||!data)throw Error('Saved photo could not be downloaded. Check your connection and retry.');
+ return dataUrl(data);
+}
 export async function compressPhoto(file:File):Promise<{photo:string;color:Color;detectedColors:DetectedColor[];patternEvidence:PatternEvidence}>{
  if(!file.type.startsWith('image/'))throw Error('Select an image file.');
  if(file.size>35*1024*1024)throw Error('Choose an image smaller than 35 MB.');

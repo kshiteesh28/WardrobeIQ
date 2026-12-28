@@ -52,3 +52,13 @@ test('strict dress code cannot receive an excellent score despite coordinated co
  const [look]=generate({...initialState(),items},'Formal','Modern formal',18);
  assert.ok(look.score<=65);assert.ok(look.missing.includes('Dress-code appropriate pieces'));
 });
+
+test('cloud-only stored photo can be enriched after download without stale-path writes',()=>{
+ const original={...newItem('Top'),name:'White shirt',kind:'Shirt',imagePath:'uid/garments/old.png'};
+ const photo='data:image/png;base64,old';
+ const analysis={version:analysisVersion,texture:'smooth'};
+ assert.deepEqual(applyVisualAnalysis(original,original,analysis,photo),{...original,photo,analysis});
+ assert.deepEqual(applyVisualAnalysis({...original,photo},original,analysis,photo),{...original,photo,analysis});
+ const replacement={...original,photo:'new photo',imagePath:'uid/garments/new.png'};
+ assert.equal(applyVisualAnalysis(replacement,original,analysis,photo),replacement);
+});

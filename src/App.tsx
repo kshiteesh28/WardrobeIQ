@@ -7,10 +7,10 @@ import {House,Shirt,Sparkles,CalendarDays,Luggage,ShoppingBag,ChartNoAxesCombine
 import {analysisVersion,categories,colors,occasions,palette,initialState,newItem,today,id,type Category,type Item,type Occasion,type Outfit,type State,type Inspiration} from './model.ts';
 import {styles} from './styles.ts';
 import {learnTaste} from './fashion.ts';
-import {applyVisualAnalysis,applyReferenceAnalysis} from './visualAnalysis.ts';
+import {applyVisualAnalysis,applyReferenceAnalysis,sameStoredPhoto} from './visualAnalysis.ts';
 import {engineName,generate,graph,packing,purchase,pairScore} from './scoring.ts';
 import {useWardrobe} from './useWardrobe.ts';
-import {supabase,exportBackup,readBackup,readLocal,clearLocal} from './storage.ts';
+import {supabase,exportBackup,readBackup,readLocal,clearLocal,downloadStoredPhoto} from './storage.ts';
 import {getWeather,type Weather} from './weather.ts';
 import {Empty,ItemCard,ItemEditor,SectionHead,StyleCard,StyleVisual,OutfitCard,InspirationEditor,GarmentVisual,Modal} from './components.tsx';
 import {Auth} from './Auth.tsx';
@@ -32,51 +32,58 @@ function Wardrobe({session,authReady}:{session:Session|null;authReady:boolean}){
  const [analysisScan,setAnalysisScan]=useState(''),[analysisMessage,setAnalysisMessage]=useState('');
  const scanning=useRef(false),cancelScan=useRef(false),mounted=useRef(true),autoScanStarted=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;cancelScan.current=true}},[]);
- const pendingItems=state.items.filter(i=>!!i.photo&&i.analysis?.version!==analysisVersion);
- const pendingReferences=state.inspiration.filter(i=>!!i.photo&&i.analysis?.version!==analysisVersion);
+ const photoItems=state.items.filter(i=>!!(i.photo||i.imagePath));
+ const photoReferences=state.inspiration.filter(i=>!!(i.photo||i.imagePath));
+ const pendingItems=photoItems.filter(i=>i.analysis?.version!==analysisVersion);
+ const pendingReferences=photoReferences.filter(i=>i.analysis?.version!==analysisVersion);
  const pendingPhotos=pendingItems.length+pendingReferences.length;
- const missingPhotos=state.items.filter(i=>i.imagePath&&!i.photo).length;
- const scanExisting=async()=>{
-  if(scanning.current||retrying||patternScan||!pendingPhotos||conflict)return;
+ const totalPhotos=photoItems.length+photoReferences.length;
+ const missingPhotos=[...photoItems,...photoReferences].filter(i=>i.imagePath&&!i.photo).length;
+ const scanExisting=async(force=false)=>{
+  if(scanning.current||retrying||patternScan||conflict)return;
+  if(!totalPhotos)return;
+  if(!force&&!pendingPhotos)return;
   scanning.current=true;cancelScan.current=false;setAnalysisMessage('');
-  let completed=0,failed=0,index=0;
-  const tasks=[...pendingItems.map(item=>({item,reference:false as const})),...pendingReferences.map(item=>({item,reference:true as const}))];
+  let completed=0,failed=0,index=0,lastError='';
+  const tasks=[...(force?photoItems:pendingItems).map(item=>({item,reference:false as const})),...(force?photoReferences:pendingReferences).map(item=>({item,reference:true as const}))];
   try{
    for(const task of tasks){
     if(cancelScan.current||!mounted.current)break;
     index++;setAnalysisScan('Analyzing stored photo '+index+' / '+tasks.length+'…');
     const progress=(msg:string)=>{if(mounted.current)setAnalysisScan(index+' / '+tasks.length+' · '+msg)};
     try{
+     const photo=task.item.photo||await downloadStoredPhoto(session?.user.id||'',task.item.imagePath||'');
+     if(cancelScan.current||!mounted.current)break;
      if(task.reference){
-      const original=task.item;const analysis=await analyzeExistingPhoto(original.photo!,'reference',progress);
-      if(mounted.current&&!cancelScan.current)update(s=>({...s,inspiration:s.inspiration.map(i=>applyReferenceAnalysis(i,original,analysis))}));
+      const original=task.item;const analysis=await analyzeExistingPhoto(photo,'reference',progress);
+      if(mounted.current&&!cancelScan.current)update(s=>({...s,inspiration:s.inspiration.map(i=>applyReferenceAnalysis(i,original,analysis,photo))}));
      }else{
       const original=task.item;
       // Only retry the core type when no type was identified previously; preserve all verified labels.
       if(original.category==='Unclassified'&&original.recognition==='color-only'){
-       const predicted=await recognizePhoto(original.photo!,progress);
+       const predicted=await recognizePhoto(photo,progress);
        if(!predicted.analysis)throw Error('Detailed analysis unavailable');
        if(mounted.current&&!cancelScan.current)update(s=>({...s,items:s.items.map(i=>{
-        if(i.id!==original.id||i.photo!==original.photo||i.imagePath!==original.imagePath||i.category!==original.category||i.kind!==original.kind||i.recognition!==original.recognition)return i;
-        const recognized=withRecognition(i,predicted);return {...recognized,pattern:i.pattern==='Unknown'?recognized.pattern:i.pattern,fabric:i.fabric==='Other'?recognized.fabric:i.fabric,fit:i.fit==='Regular'?recognized.fit:i.fit,name:i.name===original.color+' garment'?recognized.name:i.name};
+        if(!sameStoredPhoto(i,original,photo)||i.category!==original.category||i.kind!==original.kind||i.recognition!==original.recognition)return i;
+        const recognized=withRecognition(i,predicted);return {...recognized,photo:i.photo||photo,pattern:i.pattern==='Unknown'?recognized.pattern:i.pattern,fabric:i.fabric==='Other'?recognized.fabric:i.fabric,fit:i.fit==='Regular'?recognized.fit:i.fit,name:i.name===original.color+' garment'?recognized.name:i.name};
        })}));
       }else{
-       const analysis=await analyzeExistingPhoto(original.photo!,original.category,progress);
-       if(mounted.current&&!cancelScan.current)update(s=>({...s,items:s.items.map(i=>applyVisualAnalysis(i,original,analysis))}));
+       const analysis=await analyzeExistingPhoto(photo,original.category,progress);
+       if(mounted.current&&!cancelScan.current)update(s=>({...s,items:s.items.map(i=>applyVisualAnalysis(i,original,analysis,photo))}));
       }
      }
      if(!cancelScan.current)completed++;
-    }catch{failed++;if(failed>=3&&completed===0)break}
+    }catch(error){failed++;lastError=error instanceof Error?error.message:'Photo analysis unavailable';if(failed>=3&&completed===0)break}
    }
   }finally{
    scanning.current=false;
-   if(mounted.current){setAnalysisScan('');setAnalysisMessage(completed+' stored photo'+(completed===1?'':'s')+' analyzed'+(failed?' · '+failed+' unavailable; retry later':'')+(cancelScan.current?' · Paused':'')+'. Original photos and garment labels kept.')}
+   if(mounted.current){setAnalysisScan('');setAnalysisMessage(completed+' stored photo'+(completed===1?'':'s')+' analyzed'+(failed?' · '+failed+' unavailable. '+lastError:'')+(cancelScan.current?' · Paused':'')+'. Original photos and garment labels kept.')}
   }
  };
 
  // Begin once after the private wardrobe has synchronized, and only when viewing it.
  // The user can pause/resume; completed photo versions are persisted independently.
- useEffect(()=>{if(session&&ready&&page==='Wardrobe'&&status==='Synced'&&pendingPhotos&&!edit&&!autoScanStarted.current&&!conflict&&!scanning.current){autoScanStarted.current=true;void scanExisting()}},[session,ready,page,status,pendingPhotos,edit,conflict]);
+ useEffect(()=>{if(session&&ready&&page==='Wardrobe'&&status==='Synced'&&pendingPhotos&&!edit&&!retrying&&!patternScan&&!autoScanStarted.current&&!conflict&&!scanning.current){autoScanStarted.current=true;void scanExisting()}},[session,ready,page,status,pendingPhotos,edit,conflict,retrying,patternScan]);
  const currentTemp=temp??weather?.temperature??state.profile.temperature;
  const notify=(s:string)=>setToast(s);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t)},[toast]);
@@ -137,7 +144,7 @@ function Wardrobe({session,authReady}:{session:Session|null;authReady:boolean}){
  {todayOutfits.length?<div className="outfit-grid">{todayOutfits.map((o,i)=>renderOutfit(o,'today'+i))}</div>:noOutfits}
  <SectionHead title="Explore your aesthetic" action={<button className="text-link" onClick={()=>go('Inspiration')}>All styles <ArrowRight size={16}/></button>}/><div className="style-grid">{styles.slice(0,4).map(s=><StyleCard key={s.name} style={s} onSelect={()=>selectStyle(s.name)}/>)}</div>
  </>}
- {page==='Wardrobe'&&<><div className="page-title"><div><h1>My wardrobe</h1><p>{state.items.length} pieces · {state.items.filter(i=>i.available).length} available to style</p></div><button className="btn primary" disabled={!!analysisScan} onClick={()=>setEdit('photo')}><Camera size={17}/> Add clothing</button></div>{(pendingPhotos>0||analysisScan||analysisMessage||missingPhotos>0)&&<div className="panel analysis-panel"><div><h3>Upgrade stored photo intelligence</h3><p className="muted">{analysisScan||analysisMessage||(pendingPhotos+' saved photos ready for analysis. No new photos or manual details needed.')}</p>{missingPhotos>0&&<p className="muted">{missingPhotos} photo(s) waiting for cloud download. Sync to retrieve them.</p>}</div><div className="button-row">{analysisScan?<button className="btn secondary" onClick={()=>{cancelScan.current=true;setAnalysisScan('Pausing after current photo…')}}>Pause</button>:<button className="btn primary" disabled={!pendingPhotos||!!patternScan||!!retrying||conflict} onClick={()=>void scanExisting()}><Sparkles size={16}/> Analyze saved photos</button>}</div></div>}{(graphicShirts.length>0||patternScan)&&<div className="notice inline"><span>{patternScan||'Recheck shirts previously identified as graphic.'}</span><button className="btn secondary compact" disabled={!!patternScan||!!retrying||!!analysisScan} onClick={()=>void recheckGraphicShirts()}>Recheck graphic shirts</button></div>}<div className="toolbar"><div className="tabs">{(['All',...categories,'Favorites'] as const).map(c=><button key={c} className={filter===c?'selected':''} onClick={()=>setFilter(c)}>{c==='All'?'All items':c}</button>)}</div><div className="search"><Search size={18}/><input placeholder="Search your closet" value={query} onChange={e=>setQuery(e.target.value)}/></div></div>{filtered.length?<div className="wardrobe-grid">{filtered.map(i=><ItemCard key={i.id} item={i} retrying={retrying===i.id||!!analysisScan} onRetry={()=>void retryRecognition(i)} onEdit={()=>setEdit(i)} onSelect={()=>{if(i.category==='Unclassified'||!i.available){setEdit(i);return}setRequired(i.id);setReference(null);go('Stylist')}} onFavorite={()=>update(s=>({...s,items:s.items.map(x=>x.id===i.id?{...x,favorite:!x.favorite}:x)}))} onDelete={()=>deleteItem(i)}/>)}</div>:<Empty title="No garments here yet" description="Capture a picture or upload one from your gallery." action={<button className="btn primary" onClick={()=>setEdit('photo')}><Plus size={17}/> Add garment</button>}/>}
+ {page==='Wardrobe'&&<><div className="page-title"><div><h1>My wardrobe</h1><p>{state.items.length} pieces · {state.items.filter(i=>i.available).length} available to style</p></div><button className="btn primary" disabled={!!analysisScan} onClick={()=>setEdit('photo')}><Camera size={17}/> Add clothing</button></div>{(totalPhotos>0||analysisScan||analysisMessage)&&<div className="panel analysis-panel"><div><h3>Saved photo analysis</h3><p className="muted" role="status">{analysisScan||analysisMessage||(pendingPhotos?pendingPhotos+' saved photos ready for analysis. No new uploads needed.':'All '+totalPhotos+' saved photos are up to date. You can analyze them again.')}</p>{missingPhotos>0&&<p className="muted">{missingPhotos} stored photo(s) will be downloaded from your account when needed.</p>}{conflict&&<p className="muted">Resolve the sync conflict in Settings before updating your wardrobe.</p>}</div><div className="button-row">{analysisScan?<button className="btn secondary" onClick={()=>{cancelScan.current=true;setAnalysisScan('Pausing after current photo…')}}>Pause</button>:conflict?<button className="btn secondary" onClick={()=>go('Settings')}>Resolve sync conflict</button>:<button className="btn primary" disabled={!totalPhotos||!!patternScan||!!retrying} onClick={()=>{autoScanStarted.current=true;void scanExisting(!pendingPhotos)}}><Sparkles size={16}/> {pendingPhotos?'Analyze saved photos':'Reanalyze saved photos'}</button>}</div></div>}{(graphicShirts.length>0||patternScan)&&<div className="notice inline"><span>{patternScan||'Recheck shirts previously identified as graphic.'}</span><button className="btn secondary compact" disabled={!!patternScan||!!retrying||!!analysisScan} onClick={()=>void recheckGraphicShirts()}>Recheck graphic shirts</button></div>}<div className="toolbar"><div className="tabs">{(['All',...categories,'Favorites'] as const).map(c=><button key={c} className={filter===c?'selected':''} onClick={()=>setFilter(c)}>{c==='All'?'All items':c}</button>)}</div><div className="search"><Search size={18}/><input placeholder="Search your closet" value={query} onChange={e=>setQuery(e.target.value)}/></div></div>{filtered.length?<div className="wardrobe-grid">{filtered.map(i=><ItemCard key={i.id} item={i} retrying={retrying===i.id||!!analysisScan} onRetry={()=>void retryRecognition(i)} onEdit={()=>setEdit(i)} onSelect={()=>{if(i.category==='Unclassified'||!i.available){setEdit(i);return}setRequired(i.id);setReference(null);go('Stylist')}} onFavorite={()=>update(s=>({...s,items:s.items.map(x=>x.id===i.id?{...x,favorite:!x.favorite}:x)}))} onDelete={()=>deleteItem(i)}/>)}</div>:<Empty title="No garments here yet" description="Capture a picture or upload one from your gallery." action={<button className="btn primary" onClick={()=>setEdit('photo')}><Plus size={17}/> Add garment</button>}/>}
  {!state.items.length&&<button className="btn secondary" onClick={()=>{update(s=>({...s,items:initialState(true).items}));notify('Starter wardrobe added')}}>Load 11 previously discussed trousers and jeans</button>}</>}
  {page==='Stylist'&&<><div className="page-title"><div><h1>Personal stylist</h1><p>Complete outfits, ranked and explained using your own clothes.</p></div><span className="pill"><Sparkles size={15}/>{engineName()}</span></div><section className="panel controls"><label>Occasion<select aria-label="Occasion" value={occasion} onChange={e=>setOccasion(e.target.value as Occasion)}>{occasions.map(o=><option key={o}>{o}</option>)}</select></label><label>Aesthetic<select value={style} onChange={e=>{setStyle(e.target.value);setReference(null)}}>{styles.map(s=><option key={s.name}>{s.name}</option>)}</select></label><label>Temperature (°C)<input type="number" min="-40" max="55" value={currentTemp} onChange={e=>setTemp(Math.max(-40,Math.min(55,+e.target.value)))}/></label><label>Include a garment<select value={required} onChange={e=>setRequired(e.target.value)}><option value="">Any garment</option>{state.items.filter(i=>i.available&&i.category!=='Unclassified').map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label></section>
  {reference&&<div className="notice inline"><span>Matching inspiration: {reference.title}{reference.analysis?.traits?' · Visual style analyzed':''}</span>{(reference.photo||findCuratedLook(reference.id))&&!reference.analysis?.traits&&<button className="btn secondary compact" disabled={!!analysisScan||!!retrying||!!patternScan} onClick={()=>void scanReference(reference)}>{analysisScan||'Analyze reference photo'}</button>}<button className="icon-btn" aria-label="Clear reference" onClick={()=>setReference(null)}><X size={17}/></button></div>}
