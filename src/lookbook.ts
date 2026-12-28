@@ -1,3 +1,4 @@
+import {expandedRecipes} from "./expandedLookbook.ts";
 import {colorMatches,matchesKind} from "./model.ts";
 import type {Category,Color,Inspiration,Item,Occasion} from './model.ts';
 
@@ -121,16 +122,20 @@ Winter:[
 ]};
 const occasionFor:Record<LookCategory,Occasion>={Casual:'Casual',Date:'Date',Party:'Party',Vacation:'Travel',Winter:'Outdoor'};
 const tipFor:Record<LookCategory,string>={Casual:'Keep the hem clean and footwear fresh.',Date:'Choose a neat fit, pressed fabric and understated accessories.',Party:'Keep one focal point and match the dress code.',Vacation:'Choose lightweight pieces and comfortable footwear for the destination.',Winter:'Add thermal base layers, warm socks, gloves and a hat as conditions require; check wind, ice and precipitation.'};
-export const recipes:Recipe[]=lookCategories.flatMap(category=>options[category].map(([title,style,top,bottom,shoe,outer,tip],i)=>{
+const originalRecipes:Recipe[]=lookCategories.flatMap(category=>options[category].map(([title,style,top,bottom,shoe,outer,tip],i)=>{
  const pieces=[p('Top',top),p('Bottom',bottom),p('Shoes',shoe),...(outer?[p('Outerwear',outer)]:[])];
  return {id:'recipe-'+category.toLowerCase()+'-'+String(i+1).padStart(2,'0'),title,style,category,occasion:occasionFor[category],pieces,colors:[...new Set(pieces.map(x=>x.color))],notes:pieces.map(x=>x.label).join(' · '),tip:tip||tipFor[category]};
 }));
+export const recipes:Recipe[]=[...originalRecipes,...expandedRecipes];
 export const findRecipe=(id:string)=>recipes.find(x=>x.id===id);
 export function pieceMatch(item:Item,piece:LookPiece){
  if(item.category!==piece.category || !item.available)return 0;
- return (colorMatches(item.color,piece.color)?50:0)+(matchesKind(item.kind,piece.kind)?40:0)+(!piece.fabric||item.fabric===piece.fabric?10:0);
+ return (item.color===piece.color?50:colorMatches(item.color,piece.color)?40:0)+(matchesKind(item.kind,piece.kind)?40:0)+(!piece.fabric||item.fabric===piece.fabric?10:0);
 }
 export function recipeCoverage(items:Item[],recipe:Recipe){
- return recipe.pieces.map(piece=>({piece,item:items.filter(i=>pieceMatch(i,piece)>=90).sort((a,b)=>Number(b.favorite)-Number(a.favorite))[0]}));
+ return recipe.pieces.map(piece=>({piece,item:items.filter(i=>pieceMatch(i,piece)>=90).sort((a,b)=>Number(b.color===piece.color)-Number(a.color===piece.color)||Number(b.favorite)-Number(a.favorite))[0]}));
 }
 export const recipeMatch=(items:Item[],recipe:Recipe)=>Math.round(recipe.pieces.reduce((n,piece)=>n+Math.max(0,...items.map(item=>pieceMatch(item,piece))),0)/recipe.pieces.length);
+
+/** Prefer exact garment type and shade while allowing sensible shade-family substitutes. */
+export function recipeAffinity(items:Item[],recipe:Recipe){return recipe.pieces.reduce((sum,p)=>sum+Math.max(0,...items.map(i=>pieceMatch(i,p)+(pieceMatch(i,p)>=90&&i.color===p.color?15:0))),0)/recipe.pieces.length;}
