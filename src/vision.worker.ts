@@ -1,3 +1,4 @@
+import {estimateTrenchWarmth} from './climate.ts';
 import {env,pipeline,type ZeroShotImageClassificationPipeline} from '@huggingface/transformers';
 import {patternLabels,graphicPrompt,plainPrompt,otherPrompt,resolvePattern,type PatternEvidence} from './patternRecognition.ts';
 import {analysisPrompts,resolveVisualAnalysis,shirtSleevePrompts,resolveShirtSleeve} from './visualAnalysis.ts';
@@ -61,6 +62,7 @@ self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patte
   try{
    result.analysis=await analyze(category,garmentKind==='Shirt');
    if(roleChecked){result.analysis.shirtRoleChecked=true;result.analysis.shirtRole=checkedRole;}
+   if(garmentKind==='Trench coat')result.warmth=estimateTrenchWarmth(result.analysis.weight,result.fabric);
    if(garmentKind==='Shirt'){
     result.sleeveLength=sleeveFromAnalysis(result.analysis.sleeve);
     if(result.sleeveLength==='Half sleeve')result.warmth=1;
