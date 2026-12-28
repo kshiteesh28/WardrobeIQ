@@ -35,7 +35,7 @@ function Wardrobe({session,authReady}:{session:Session|null;authReady:boolean}){
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;cancelScan.current=true}},[]);
  const photoItems=state.items.filter(i=>!!(i.photo||i.imagePath));
  const photoReferences=state.inspiration.filter(i=>!!(i.photo||i.imagePath));
- const pendingItems=photoItems.filter(i=>i.analysis?.version!==analysisVersion);
+ const pendingItems=photoItems.filter(i=>i.analysis?.version!==analysisVersion||i.category==='Top'&&i.kind==='Shirt'&&!i.analysis?.shirtSleeveChecked);
  const pendingReferences=photoReferences.filter(i=>i.analysis?.version!==analysisVersion);
  const pendingPhotos=pendingItems.length+pendingReferences.length;
  const totalPhotos=photoItems.length+photoReferences.length;
@@ -69,7 +69,7 @@ function Wardrobe({session,authReady}:{session:Session|null;authReady:boolean}){
         const recognized=withRecognition(i,predicted);return {...recognized,photo:i.photo||photo,pattern:i.pattern==='Unknown'?recognized.pattern:i.pattern,fabric:i.fabric==='Other'?recognized.fabric:i.fabric,fit:i.fit==='Regular'?recognized.fit:i.fit,name:i.name===original.color+' garment'?recognized.name:i.name};
        })}));
       }else{
-       const analysis=await analyzeExistingPhoto(photo,original.category,progress);
+       const analysis=await analyzeExistingPhoto(photo,original.category,progress,original.category==='Top'&&original.kind==='Shirt');
        if(mounted.current&&!cancelScan.current)update(s=>({...s,items:s.items.map(i=>applyVisualAnalysis(i,original,analysis,photo))}));
       }
      }
