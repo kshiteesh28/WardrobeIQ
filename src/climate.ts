@@ -1,4 +1,4 @@
-import {isThermalTop,isThermalPants,type Item} from './model.ts';
+import {isThermalTop,isThermalPants,sleeveOf,baseKind,type Item} from './model.ts';
 import type {LayerStack} from './layering.ts';
 
 // Conservative outdoor styling defaults, not a measurement of windproofing or insulation.
@@ -27,7 +27,7 @@ export function weatherEligibleStack(stack:LayerStack,temp:number,thermalTop?:It
  if(temp<5){
   if(!outer||!winterShell(outer,temp))return false;
   // A standalone thin shirt and a fashion jacket are not a winter outfit.
-  const insulatedInner=!!thermalTop||[base,mid].some(i=>i&&i.warmth>=2&&!['Half-sleeve shirt','T-shirt','Oversized T-shirt','Polo'].includes(i.kind));
+  const insulatedInner=!!thermalTop||[base,mid].some(i=>i&&i.warmth>=2&&!['T-shirt','Oversized T-shirt','Polo'].includes(i.kind)&&!(baseKind(i.kind)==='Shirt'&&sleeveOf(i)==='Half sleeve'));
   if(!insulatedInner||total<(temp<=-10?8:temp<=0?6:5))return false;
   if(temp<=-10&&(!mid&&!thermalTop||outer.warmth<4))return false;
  }
