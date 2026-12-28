@@ -27,3 +27,11 @@ test('oversized tees have their own type, participate in styling and retire Tank
  const existing=normalizeGarmentType({...newItem('Top'),kind:'T-shirt',fit:'Oversized'});assert.equal(existing.kind,'Oversized T-shirt');
  state.items.push(oversized);assert.ok(generate(state,'Casual','Streetwear',18,12,oversized.id).some(outfit=>outfit.ids.includes(oversized.id)));
 });
+
+test('sweatshirts are distinct from sweaters and hoodies and can be styled in winter',()=>{
+ const state=fixture();
+ assert.ok(['Sweatshirt','Sweater','Hoodie'].every(kind=>kinds.Top.includes(kind)));
+ const sweatshirt={...newItem('Top'),name:'Olive sweatshirt',kind:'Sweatshirt',color:'Olive' as const,warmth:3,formal:1};
+ state.items.push(sweatshirt);
+ assert.ok(generate(state,'Casual','Winter layering',-4,12,sweatshirt.id).some(outfit=>outfit.ids.includes(sweatshirt.id)&&outfit.ids.includes(state.items[5].id)));
+});
