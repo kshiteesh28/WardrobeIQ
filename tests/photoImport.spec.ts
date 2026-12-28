@@ -1,0 +1,33 @@
+import {test,expect} from '@playwright/test';
+test.use({serviceWorkers:'block'});
+const image={name:'printed-shirt.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="white"/><rect x="40" y="40" width="120" height="120" fill="#77764a"/><rect x="112" y="40" width="48" height="120" fill="#722e40"/></svg>')};
+test('capture automatically saves a recognized patterned garment and its photo',async({page,isMobile})=>{
+ await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{category:"Top",kind:"Shirt",pattern:"Graphic",fabric:"Cotton",warmth:2,formal:2,recognition:"vision"}})'}));
+ await page.goto('/');
+ await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await page.getByRole('button',{name:'Add garment',exact:true}).first().click();
+ const dialog=page.getByRole('dialog');await expect(dialog.getByRole('textbox')).toHaveCount(0);
+ await dialog.locator('input[type=file]').nth(1).setInputFiles(image);
+ await expect(page.getByRole('heading',{name:'My wardrobe'})).toBeVisible();
+ const card=page.locator('.item-card').filter({hasText:'Olive graphic shirt'});
+ await expect(card.getByAltText('Olive graphic shirt')).toBeVisible();
+ await expect(card.getByText('Shirt · Olive · Graphic')).toBeVisible();
+ await expect(card.locator('.detected-swatches i')).toHaveCount(2);
+ await card.getByRole('button',{name:'Select Olive graphic shirt for styling'}).click();
+ await expect(page.getByRole('heading',{name:'Personal stylist'})).toBeVisible();
+ await page.reload();
+ await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
+ await expect(page.getByAltText('Olive graphic shirt')).toBeVisible();
+});
+test('unavailable model still saves photo and permits retry without form entry',async({page})=>{
+ await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({error:"offline"})'}));
+ await page.goto('/');await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await page.getByRole('button',{name:'Add garment',exact:true}).first().click();
+ await page.getByRole('dialog').locator('input[type=file]').nth(1).setInputFiles(image);
+ await expect(page.getByRole('heading',{name:'My wardrobe'})).toBeVisible();
+ const card=page.locator('.item-card').filter({hasText:'Olive garment'});
+ await expect(card.getByAltText('Olive garment')).toBeVisible();
+ await expect(card.getByText('Type uncertain')).toBeVisible();
+ await expect(card.getByRole('button',{name:'Retry recognition'})).toBeVisible();
+});
