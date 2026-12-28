@@ -17,7 +17,7 @@ test('photo enrichment preserves identity, corrected labels, photo, and concurre
  const analysis:VisualAnalysis={version:analysisVersion,neckline:'collared',texture:'smooth'};
  const current={...original,notes:'updated while scan runs'};
  const result=applyVisualAnalysis(current,original,analysis);
- assert.deepEqual(result,{...current,analysis});
+ assert.deepEqual(result,normalizeGarmentType({...current,analysis}));
  assert.equal(applyVisualAnalysis({...current,photo:'new'},original,analysis).analysis,undefined);
  assert.equal(applyVisualAnalysis({...current,kind:'Polo'},original,analysis).analysis,undefined);
 });
@@ -57,8 +57,8 @@ test('cloud-only stored photo can be enriched after download without stale-path 
  const original={...newItem('Top'),name:'White shirt',kind:'Shirt',imagePath:'uid/garments/old.png'};
  const photo='data:image/png;base64,old';
  const analysis={version:analysisVersion,texture:'smooth'};
- assert.deepEqual(applyVisualAnalysis(original,original,analysis,photo),{...original,photo,analysis});
- assert.deepEqual(applyVisualAnalysis({...original,photo},original,analysis,photo),{...original,photo,analysis});
+ assert.deepEqual(applyVisualAnalysis(original,original,analysis,photo),normalizeGarmentType({...original,photo,analysis}));
+ assert.deepEqual(applyVisualAnalysis({...original,photo},original,analysis,photo),normalizeGarmentType({...original,photo,analysis}));
  const replacement={...original,photo:'new photo',imagePath:'uid/garments/new.png'};
  assert.equal(applyVisualAnalysis(replacement,original,analysis,photo),replacement);
 });
@@ -70,10 +70,10 @@ test('shirt sleeve classification abstains on uncertainty and safely enriches ex
  assert.equal(resolveShirtSleeve([{label:long,score:.51},{label:short,score:.46}]),undefined);
  const shirt={...newItem('Top'),kind:'Shirt',name:'White polka shirt',photo:'stored-photo',pattern:'Polka dot',favorite:true};
  const full=applyVisualAnalysis(shirt,shirt,{version:analysisVersion,shirtSleeveChecked:true,sleeve:'long'});
- assert.equal(full.kind,'Full-sleeve shirt');assert.equal(full.name,shirt.name);assert.equal(full.photo,shirt.photo);assert.equal(full.pattern,shirt.pattern);assert.equal(full.favorite,true);
- assert.equal(normalizeGarmentType({...shirt,analysis:{version:analysisVersion,shirtSleeveChecked:true,sleeve:'short'}}).kind,'Half-sleeve shirt');
+ assert.equal(full.kind,'Shirt');assert.equal(full.sleeveLength,'Full sleeve');assert.equal(full.name,shirt.name);assert.equal(full.photo,shirt.photo);assert.equal(full.pattern,shirt.pattern);assert.equal(full.favorite,true);
+ assert.equal(normalizeGarmentType({...shirt,analysis:{version:analysisVersion,shirtSleeveChecked:true,sleeve:'short'}}).sleeveLength,'Half sleeve');
  assert.equal(normalizeGarmentType({...shirt,analysis:{version:analysisVersion,shirtSleeveChecked:true}}).kind,'Shirt');
- assert.equal(normalizeGarmentType({...full,analysis:{version:analysisVersion,shirtSleeveChecked:true,sleeve:'short'}}).kind,'Full-sleeve shirt');
- assert.ok(kinds.Top.includes('Full-sleeve shirt')&&kinds.Top.includes('Half-sleeve shirt'));
+ assert.equal(normalizeGarmentType({...full,analysis:{version:analysisVersion,shirtSleeveChecked:true,sleeve:'short'}}).sleeveLength,'Full sleeve');
+ assert.ok(!kinds.Top.includes('Full-sleeve shirt')&&!kinds.Top.includes('Half-sleeve shirt'));
  assert.ok(matchesKind(full.kind,'Shirt'));assert.ok(!matchesKind(full.kind,'Half-sleeve shirt'));
 });
