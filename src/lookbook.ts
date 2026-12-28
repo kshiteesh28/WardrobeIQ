@@ -1,4 +1,4 @@
-import {colorMatches} from "./model.ts";
+import {colorMatches,matchesKind} from "./model.ts";
 import type {Category,Color,Inspiration,Item,Occasion} from './model.ts';
 
 export const lookCategories=['Casual','Date','Party','Vacation','Winter'] as const;
@@ -128,7 +128,7 @@ export const recipes:Recipe[]=lookCategories.flatMap(category=>options[category]
 export const findRecipe=(id:string)=>recipes.find(x=>x.id===id);
 export function pieceMatch(item:Item,piece:LookPiece){
  if(item.category!==piece.category || !item.available)return 0;
- return (colorMatches(item.color,piece.color)?50:0)+(item.kind===piece.kind?40:0)+(!piece.fabric||item.fabric===piece.fabric?10:0);
+ return (colorMatches(item.color,piece.color)?50:0)+(matchesKind(item.kind,piece.kind)?40:0)+(!piece.fabric||item.fabric===piece.fabric?10:0);
 }
 export function recipeCoverage(items:Item[],recipe:Recipe){
  return recipe.pieces.map(piece=>({piece,item:items.filter(i=>pieceMatch(i,piece)>=90).sort((a,b)=>Number(b.favorite)-Number(a.favorite))[0]}));
