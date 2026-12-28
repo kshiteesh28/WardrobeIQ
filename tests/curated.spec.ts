@@ -1,0 +1,33 @@
+import {test,expect} from '@playwright/test';
+test('earth-tone photos, save references, recreate and offline cache',async({page,isMobile})=>{
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();
+  const navigate=async()=>{
+    if(isMobile)await page.getByRole('button',{name:'More',exact:true}).click();
+    await page.locator('.sidebar').getByRole('button',{name:'Inspiration',exact:true}).click();
+  };
+  await navigate();
+  const edit=page.getByRole('region',{name:'Earth-tone edit'});
+  await expect(edit.locator('.curated-card')).toHaveCount(10);
+  const first=edit.locator('.curated-card').first();
+  await first.scrollIntoViewIfNeeded();
+  await expect.poll(()=>first.locator('img').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
+  await expect(first.getByRole('link',{name:/Jaime Blanchart/})).toHaveAttribute('href',/pexels.com\/photo\//);
+  await first.getByRole('button',{name:'Save Forest green & khaki'}).click();
+  await expect(first.getByRole('button',{name:'Saved Forest green & khaki'})).toBeDisabled();
+  await edit.getByRole('button',{name:'Save all looks'}).click();
+  await expect(edit.getByRole('button',{name:'All saved'})).toBeDisabled();
+  await expect(page.locator('.inspiration-grid .inspiration-card')).toHaveCount(10);
+  await first.getByRole('button',{name:'Recreate'}).click();
+  await expect(page.getByText('Matching inspiration: Forest green & khaki')).toBeVisible();
+  await expect(page.getByLabel('Occasion',{exact:true})).toHaveValue('Date');
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready});
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await page.context().setOffline(true);
+  await page.reload();
+  await navigate();
+  await expect(page.locator('.inspiration-grid .inspiration-card')).toHaveCount(10);
+  await edit.locator('.curated-card').first().scrollIntoViewIfNeeded();
+  await expect.poll(()=>edit.locator('img').first().evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
+  await page.context().setOffline(false);
+});
