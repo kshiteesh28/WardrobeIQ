@@ -9,7 +9,7 @@ export const palette:Record<Color,string> = {White:'#f9f8f4',Cream:'#e5d9bd',Bei
 const families:Record<typeof additionalColors[number],BaseColor>={Ivory:'Cream','Off-white':'White',Oatmeal:'Cream',Sand:'Beige',Khaki:'Olive',Taupe:'Beige',Camel:'Brown',Tan:'Brown',Caramel:'Brown',Chocolate:'Brown',Espresso:'Brown',Coffee:'Brown',Rust:'Orange',Terracotta:'Orange',Copper:'Orange',Mustard:'Yellow',Gold:'Yellow','Butter yellow':'Yellow',Burgundy:'Red',Maroon:'Red',Wine:'Red',Coral:'Pink',Salmon:'Pink','Dusty pink':'Pink',Blush:'Pink',Lavender:'Purple',Plum:'Purple',Lilac:'Purple','Sky blue':'Blue','Powder blue':'Blue','Denim blue':'Blue','Royal blue':'Blue',Teal:'Green',Turquoise:'Blue',Mint:'Green',Sage:'Olive',Moss:'Olive','Forest green':'Green',Emerald:'Green',Charcoal:'Grey',Slate:'Grey',Silver:'Grey',Stone:'Beige'};
 export const colorFamily=(color:Color):BaseColor=>families[color as keyof typeof families]||color as BaseColor;
 export const colorMatches=(a:Color,b:Color)=>a===b||colorFamily(a)===colorFamily(b);
-export const kinds:Record<Category,string[]> = {Top:['T-shirt','Oversized T-shirt','Shirt','Polo','Sweater','Sweatshirt','Hoodie','Knit vest','Turtleneck','Thermal top','Other'],Bottom:['Jeans','Trousers','Chinos','Cargo pants','Shorts','Joggers','Other'],Shoes:['Sneakers','Loafers','Boots','Dress shoes','Sandals','Other'],Outerwear:['Jacket','Blazer','Coat','Cardigan','Overshirt','Other'],Accessory:['Belt','Watch','Scarf','Hat','Bag','Gloves','Sunglasses','Other'],Unclassified:['Other']};
+export const kinds:Record<Category,string[]> = {Top:['T-shirt','Oversized T-shirt','Shirt','Full-sleeve shirt','Half-sleeve shirt','Polo','Sweater','Sweatshirt','Hoodie','Knit vest','Turtleneck','Thermal top','Other'],Bottom:['Jeans','Trousers','Chinos','Cargo pants','Shorts','Joggers','Other'],Shoes:['Sneakers','Loafers','Boots','Dress shoes','Sandals','Other'],Outerwear:['Jacket','Blazer','Coat','Cardigan','Overshirt','Other'],Accessory:['Belt','Watch','Scarf','Hat','Bag','Gloves','Sunglasses','Other'],Unclassified:['Other']};
 export const occasions=['Campus','Casual','Smart casual','Interview','Business','Date','Coffee date','Dinner date','Party','Nightclub','Formal','Travel','Outdoor','Gym'] as const;
 export type Occasion=typeof occasions[number];
 export const fits=['Slim','Regular','Relaxed','Oversized','Tailored'] as const;
@@ -17,9 +17,14 @@ export type Fit=typeof fits[number];
 export const fabrics=['Cotton','Denim','Linen','Wool','Leather','Synthetic','Other'] as const;
 export const patterns=['Solid','Striped','Checked','Printed','Textured','Graphic','Floral','Paisley','Geometric','Abstract','Polka dot','Animal print','Camouflage','Color block','Embroidered','Unknown'] as const;
 export const analysisVersion=2;
+export const shirtKinds=['Shirt','Full-sleeve shirt','Half-sleeve shirt'] as const;
+export const baseKind=(kind:string)=>shirtKinds.includes(kind as typeof shirtKinds[number])?'Shirt':kind;
+export const matchesKind=(actual:string,target:string)=>actual===target||target==='Shirt'&&baseKind(actual)==='Shirt';
+export const shirtKindFromSleeve=(sleeve?:string)=>sleeve==='long'?'Full-sleeve shirt':sleeve==='short'?'Half-sleeve shirt':'Shirt';
 export type VisualTrait='minimal'|'tailored'|'relaxed'|'sporty'|'heritage'|'statement';
 export interface VisualAnalysis {
  version:number;
+ shirtSleeveChecked?:boolean;
  traits?:Partial<Record<VisualTrait,number>>;
  neckline?:string; sleeve?:string; collar?:string; cut?:string; length?:string; rise?:string; texture?:string; weight?:string; details?:string; patternScale?:string; patternIntensity?:number;
 }
@@ -47,6 +52,7 @@ export const styleKey=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-');
 export function normalizeGarmentType(item:Item):Item{
  if(item.category!=='Top')return item;
  if(item.kind==='Tank')return {...item,kind:'Other'};
+ if(item.kind==='Shirt'&&item.analysis?.shirtSleeveChecked){const kind=shirtKindFromSleeve(item.analysis.sleeve);if(kind!=='Shirt')return {...item,kind};}
  if(item.kind==='Oversized T-shirt'&&item.fit!=='Oversized')return {...item,fit:'Oversized'};
  if(item.kind==='T-shirt'&&item.fit==='Oversized')return {...item,kind:'Oversized T-shirt'};
  return item;

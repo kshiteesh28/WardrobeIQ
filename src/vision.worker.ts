@@ -1,7 +1,7 @@
 import {env,pipeline,type ZeroShotImageClassificationPipeline} from '@huggingface/transformers';
 import {patternLabels,graphicPrompt,plainPrompt,otherPrompt,resolvePattern,type PatternEvidence} from './patternRecognition.ts';
-import {analysisPrompts,resolveVisualAnalysis} from './visualAnalysis.ts';
-import type {Category,Item} from './model.ts';
+import {analysisPrompts,resolveVisualAnalysis,shirtSleevePrompts,resolveShirtSleeve} from './visualAnalysis.ts';
+import {shirtKindFromSleeve,type Category,type Item} from './model.ts';
 
 env.allowLocalModels=false;
 env.useBrowserCache=true;
@@ -20,7 +20,7 @@ const types:[string,Category,string,number,number][]=[
 let loading:Promise<ZeroShotImageClassificationPipeline>|undefined;
 const createClassifier=pipeline as unknown as (task:string,name:string,options:{device:string;dtype:string;revision:string;progress_callback:(p:{status:string;progress:number})=>void})=>Promise<ZeroShotImageClassificationPipeline>;
 type Prediction={label:string;score:number};
-self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patternOnly?:boolean;analysisCategory?:Category|"reference"}>)=>{
+self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patternOnly?:boolean;analysisCategory?:Category|"reference";shirtSleeveCheck?:boolean}>)=>{
  try{
   loading??=createClassifier('zero-shot-image-classification',model,{device:'wasm',dtype:'q8',revision:'6b7c523703ae26e39be4b03774966f8571c7f523',progress_callback:p=>{if(p.status==='progress')self.postMessage({progress:'Downloading recognition model… '+Math.round(p.progress)+'%'})}});
   const classifier=await loading;
@@ -33,10 +33,12 @@ self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patte
    const verification=votes[0]?.label===graphicPrompt?await classify([graphicPrompt,plainPrompt,otherPrompt]):[];
    return resolvePattern(votes,e.data.evidence,verification);
   }
-  async function analyze(category:Category|'reference'){
-   return resolveVisualAnalysis(category,await classify(analysisPrompts(category)),category==='reference'?undefined:e.data.evidence);
+  async function analyze(category:Category|'reference',shirt=false){
+   const result=resolveVisualAnalysis(category,await classify(analysisPrompts(category)),category==='reference'?undefined:e.data.evidence);
+   if(shirt){result.sleeve=resolveShirtSleeve(await classify([...shirtSleevePrompts]));result.shirtSleeveChecked=true}
+   return result;
   }
-  if(e.data.analysisCategory){self.postMessage({result:{analysis:await analyze(e.data.analysisCategory)}});return}
+  if(e.data.analysisCategory){self.postMessage({result:{analysis:await analyze(e.data.analysisCategory,e.data.shirtSleeveCheck)}});return}
   if(e.data.patternOnly){self.postMessage({result:{pattern:await classifyPattern()}});return}
   const [kind]=await classify(types.map(x=>x[0]));
   const record=types.find(x=>x[0]===kind?.label);
@@ -50,7 +52,13 @@ self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patte
   const [fabric]=await classify(['cotton fabric','denim fabric','linen fabric','wool fabric','leather material','synthetic polyester fabric','unidentifiable material']);
   const fabricMap:Record<string,string>={'cotton fabric':'Cotton','denim fabric':'Denim','linen fabric':'Linen','wool fabric':'Wool','leather material':'Leather','synthetic polyester fabric':'Synthetic'};
   const result:Partial<Item>={category:record[1],kind:garmentKind,fit:garmentKind==='Oversized T-shirt'?'Oversized':'Regular',warmth:record[3],formal:record[4],pattern,fabric:fabric&&fabric.score>=.45?fabricMap[fabric.label]||'Other':'Other',recognition:'vision',recognitionNote:'Visual estimates; exact fabric, fit and warmth cannot be verified from a photo.'};
-  try{result.analysis=await analyze(record[1])}catch{/* core garment recognition remains useful */}
+  try{
+   result.analysis=await analyze(record[1],garmentKind==='Shirt');
+   if(garmentKind==='Shirt'){
+    result.kind=shirtKindFromSleeve(result.analysis.sleeve);
+    if(result.kind==='Half-sleeve shirt')result.warmth=1;
+   }
+  }catch{/* core garment recognition remains useful */}
   self.postMessage({result});
  }catch{loading=undefined;self.postMessage({error:'Clothing recognition unavailable or uncertain.'})}
 };

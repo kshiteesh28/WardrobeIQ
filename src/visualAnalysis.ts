@@ -1,6 +1,6 @@
-import {analysisVersion,type Category,type VisualAnalysis,type VisualTrait,type Item,type Inspiration} from './model.ts';
+import {analysisVersion,normalizeGarmentType,type Category,type VisualAnalysis,type VisualTrait,type Item,type Inspiration} from './model.ts';
 import type {Prediction,PatternEvidence} from './patternRecognition.ts';
-type Group={key:Exclude<keyof VisualAnalysis,'version'|'traits'|'patternIntensity'>;labels:Record<string,string>};
+type Group={key:Exclude<keyof VisualAnalysis,'version'|'traits'|'patternIntensity'|'shirtSleeveChecked'>;labels:Record<string,string>};
 const group=(key:Group['key'],labels:Record<string,string>):Group=>({key,labels});
 const topGroups=[
  group('neckline',{'crew neck':'round crewneck neckline','v-neck':'V-shaped neckline','high neck':'high turtleneck neckline','Henley':'buttoned Henley neckline','collared':'folded shirt collar','unknown':'neckline not visible'}),
@@ -25,6 +25,12 @@ export function analysisGroups(category:Category|'reference'){return category===
 // One CLIP inference for all semantic prompts; within each group normalize scores
 // and abstain unless one label wins clearly. These are relative votes, not calibrated confidence.
 export function analysisPrompts(category:Category|'reference'){return [...new Set([...analysisGroups(category).flatMap(g=>Object.values(g.labels)),...Object.values(traitLabels)])]}
+export const shirtSleevePrompts=['button-front shirt with full length sleeves reaching the wrists','button-front shirt with short sleeves ending above the elbows','shirt sleeve length is obscured folded or not visible'] as const;
+export function resolveShirtSleeve(votes:Prediction[]):'long'|'short'|undefined{
+ const ranked=shirtSleevePrompts.map((label,index)=>({index,score:votes.find(v=>v.label===label)?.score||0})).sort((a,b)=>b.score-a.score);
+ if(ranked[0].index===2||ranked[0].score<.70||ranked[0].score-ranked[1].score<.28)return undefined;
+ return ranked[0].index===0?'long':'short';
+}
 export function resolveVisualAnalysis(category:Category|'reference',votes:Prediction[],evidence?:PatternEvidence):VisualAnalysis{
  const scores=new Map(votes.map(v=>[v.label,v.score]));
  const analysis:VisualAnalysis={version:analysisVersion};
@@ -46,7 +52,7 @@ export function sameStoredPhoto(current:{id:string;photo?:string;imagePath?:stri
 }
 export function applyVisualAnalysis(current:Item,original:Item,analysis:VisualAnalysis,loaded?:string):Item{
  if(!sameStoredPhoto(current,original,loaded)||current.category!==original.category||current.kind!==original.kind)return current;
- return {...current,photo:current.photo||loaded,analysis};
+ return normalizeGarmentType({...current,photo:current.photo||loaded,analysis});
 }
 export function applyReferenceAnalysis(current:Inspiration,original:Inspiration,analysis:VisualAnalysis,loaded?:string):Inspiration{
  if(!sameStoredPhoto(current,original,loaded))return current;

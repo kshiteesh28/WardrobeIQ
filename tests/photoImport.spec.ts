@@ -75,7 +75,7 @@ test('oversized T-shirt photo import sets the correct type and fit, and Tank is 
 });
 
 test('stored photo analysis enriches corrections and persists without reupload',async({page,isMobile})=>{
- await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{analysis:{version:2,neckline:"collared",texture:"smooth",traits:{minimal:1}}}})'}));
+ await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{analysis:{version:2,shirtSleeveChecked:true,sleeve:"long",neckline:"collared",texture:"smooth",traits:{minimal:1}}}})'}));
  await page.goto('/');await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
  await page.evaluate(async()=>{
   const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,96,96);
@@ -93,9 +93,11 @@ test('stored photo analysis enriches corrections and persists without reupload',
  await expect(page.getByText(/1 stored photo analyzed/)).toBeVisible();
  await expect(page.getByAltText('White shirt',{exact:true})).toHaveAttribute('src',original!);
  await expect(page.getByText('collared · smooth')).toBeVisible();
+ await expect(page.getByText('Full-sleeve shirt · White',{exact:true})).toBeVisible();
  await page.reload();await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
  await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
  await expect(page.getByText('collared · smooth')).toBeVisible();
+ await expect(page.getByText('Full-sleeve shirt · White',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Reanalyze saved photos',exact:true})).toBeEnabled();
  await page.getByRole('button',{name:'Reanalyze saved photos',exact:true}).click();
  await expect(page.getByText(/1 stored photo analyzed/)).toBeVisible();
