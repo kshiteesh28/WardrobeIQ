@@ -15,8 +15,8 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  const cards=page.locator('.outfit-card');await expect(cards.nth(1)).toBeVisible();
  const first=await cards.first().locator('.outfit-instructions').innerText(), second=await cards.nth(1).locator('.outfit-instructions').innerText();
  await cards.first().getByRole('button',{name:'Next option'}).click();
- await expect(cards.first().locator('.outfit-instructions')).not.toHaveText(first);
- await expect(cards.nth(1).locator('.outfit-instructions')).toHaveText(second);
+ await expect(cards.first().locator('.outfit-instructions')).not.toHaveText(first,{useInnerText:true});
+ await expect(cards.nth(1).locator('.outfit-instructions')).toHaveText(second,{useInnerText:true});
  if(isMobile)await page.getByRole('button',{name:'More',exact:true}).click();
  await page.locator('.sidebar').getByRole('button',{name:'Packing',exact:true}).click();
  for(const label of ['Party','Smart casual','Cafe / coffee','Restaurant / dinner']){
