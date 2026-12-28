@@ -40,3 +40,12 @@ test('open shirt can sit under jacket, and hoodie under jacket; bad fit and bulk
  assert.ok(!canLayer(hoodie,garment('Outerwear','Blazer'),'Formal',15,'outer'));
  assert.ok(!buildLayerStacks([tee,{...polka,available:false}],[],'Casual',20,'Layered').some(s=>s.mid?.id===polka.id));
 });
+
+test('both shirt sleeve types retain open-shirt and knit layering roles',()=>{
+ for(const kind of ['Full-sleeve shirt','Half-sleeve shirt']){
+  const shirt=garment('Top',kind,{pattern:'Polka dot',color:'White'});
+  const look=generate(state(tee,shirt,jeans,sneakers),'Casual','Streetwear',20,12,shirt.id,undefined,undefined,'Layered');
+  assert.ok(look.some(o=>o.ids.includes(tee.id)&&o.ids.includes(shirt.id)));
+  assert.ok(canLayer(shirt,garment('Top','Knit vest'),'Casual',20,'mid'));
+ }
+});
