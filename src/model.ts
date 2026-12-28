@@ -9,7 +9,7 @@ export const palette:Record<Color,string> = {White:'#f9f8f4',Cream:'#e5d9bd',Bei
 const families:Record<typeof additionalColors[number],BaseColor>={Ivory:'Cream','Off-white':'White',Oatmeal:'Cream',Sand:'Beige',Khaki:'Olive',Taupe:'Beige',Camel:'Brown',Tan:'Brown',Caramel:'Brown',Chocolate:'Brown',Espresso:'Brown',Coffee:'Brown',Rust:'Orange',Terracotta:'Orange',Copper:'Orange',Mustard:'Yellow',Gold:'Yellow','Butter yellow':'Yellow',Burgundy:'Red',Maroon:'Red',Wine:'Red',Coral:'Pink',Salmon:'Pink','Dusty pink':'Pink',Blush:'Pink',Lavender:'Purple',Plum:'Purple',Lilac:'Purple','Sky blue':'Blue','Powder blue':'Blue','Denim blue':'Blue','Royal blue':'Blue',Teal:'Green',Turquoise:'Blue',Mint:'Green',Sage:'Olive',Moss:'Olive','Forest green':'Green',Emerald:'Green',Charcoal:'Grey',Slate:'Grey',Silver:'Grey',Stone:'Beige'};
 export const colorFamily=(color:Color):BaseColor=>families[color as keyof typeof families]||color as BaseColor;
 export const colorMatches=(a:Color,b:Color)=>a===b||colorFamily(a)===colorFamily(b);
-export const kinds:Record<Category,string[]> = {Top:['T-shirt','Oversized T-shirt','Shirt','Full-sleeve shirt','Half-sleeve shirt','Polo','Sweater','Sweatshirt','Hoodie','Knit vest','Turtleneck','Thermal top','Other'],Bottom:['Jeans','Trousers','Chinos','Cargo pants','Shorts','Joggers','Thermal pants','Other'],Shoes:['Sneakers','Loafers','Boots','Dress shoes','Sandals','Other'],Outerwear:['Jacket','Blazer','Coat','Trench coat','Cardigan','Overshirt','Other'],Accessory:['Belt','Watch','Scarf','Hat','Bag','Gloves','Sunglasses','Other'],Unclassified:['Other']};
+export const kinds:Record<Category,string[]> = {Top:['T-shirt','Oversized T-shirt','Shirt','Polo','Sweater','Sweatshirt','Hoodie','Knit vest','Turtleneck','Thermal top','Other'],Bottom:['Jeans','Trousers','Chinos','Cargo pants','Shorts','Joggers','Thermal pants','Other'],Shoes:['Sneakers','Loafers','Boots','Dress shoes','Sandals','Other'],Outerwear:['Jacket','Blazer','Coat','Trench coat','Cardigan','Overshirt','Other'],Accessory:['Belt','Watch','Scarf','Hat','Bag','Gloves','Sunglasses','Other'],Unclassified:['Other']};
 export const occasions=['Campus','Casual','Smart casual','Interview','Business','Date','Coffee date','Dinner date','Party','Nightclub','Formal','Travel','Outdoor','Gym'] as const;
 export type Occasion=typeof occasions[number];
 export const fits=['Slim','Regular','Relaxed','Oversized','Tailored'] as const;
@@ -20,15 +20,25 @@ export const analysisVersion=2;
 export const shirtKinds=['Shirt','Full-sleeve shirt','Half-sleeve shirt'] as const;
 export const baseKind=(kind:string)=>shirtKinds.includes(kind as typeof shirtKinds[number])?'Shirt':kind;
 export const matchesKind=(actual:string,target:string)=>actual===target||target==='Shirt'&&baseKind(actual)==='Shirt';
-export const shirtKindFromSleeve=(sleeve?:string)=>sleeve==='long'?'Full-sleeve shirt':sleeve==='short'?'Half-sleeve shirt':'Shirt';
+export const sleeveLengths=['Full sleeve','Half sleeve','Unknown'] as const;
+export type SleeveLength=typeof sleeveLengths[number];
+export const dressCodes=['Formal','Non-formal','Unknown'] as const;
+export type DressCode=typeof dressCodes[number];
+export const sleeveFromAnalysis=(sleeve?:string):SleeveLength=>sleeve==='long'?'Full sleeve':sleeve==='short'?'Half sleeve':'Unknown';
+export const sleeveOf=(i:Pick<Item,'kind'|'name'|'sleeveLength'|'analysis'>):SleeveLength=>{
+ if(i.sleeveLength&&i.sleeveLength!=='Unknown')return i.sleeveLength;
+ if(i.kind==='Full-sleeve shirt'||/\b(full[ -](?:arm|sleeve)|long[ -]sleeve)\b/i.test(i.name))return 'Full sleeve';
+ if(i.kind==='Half-sleeve shirt'||/\b(half[ -](?:arm|sleeve|shirt)|short[ -]sleeve)\b/i.test(i.name))return 'Half sleeve';
+ return sleeveFromAnalysis(i.analysis?.sleeve);
+};
 export type VisualTrait='minimal'|'tailored'|'relaxed'|'sporty'|'heritage'|'statement';
 export interface VisualAnalysis {
  version:number;
- shirtSleeveChecked?:boolean;
+ shirtSleeveChecked?:boolean; shirtRoleChecked?:boolean; shirtRole?:'shirt'|'overshirt';
  traits?:Partial<Record<VisualTrait,number>>;
  neckline?:string; sleeve?:string; collar?:string; cut?:string; length?:string; rise?:string; texture?:string; weight?:string; details?:string; patternScale?:string; patternIntensity?:number;
 }
-export interface Item {analysis?:VisualAnalysis;detectedColors?:{color:Color;hex:string;share:number}[];recognition?:'vision'|'color-only';recognitionNote?:string;id:string;name:string;category:Category;kind:string;color:Color;shade?:string;fit:Fit;fabric:string;pattern:string;warmth:number;formal:number;favorite:boolean;available:boolean;price:number;notes:string;photo?:string;imagePath?:string;created:string}
+export interface Item {sleeveLength?:SleeveLength;dressCode?:DressCode;dressCodeSource?:'auto'|'manual';analysis?:VisualAnalysis;detectedColors?:{color:Color;hex:string;share:number}[];recognition?:'vision'|'color-only';recognitionNote?:string;id:string;name:string;category:Category;kind:string;color:Color;shade?:string;fit:Fit;fabric:string;pattern:string;warmth:number;formal:number;favorite:boolean;available:boolean;price:number;notes:string;photo?:string;imagePath?:string;created:string}
 export const layeringModes=['Auto','Layered','Minimal layers'] as const;
 export type LayeringMode=typeof layeringModes[number];
 export interface OutfitPiece {id:string;role:'Base'|'Midlayer'|'Outer layer'|'Bottom'|'Shoes'|'Accessory'|'Thermal top'|'Thermal pants';wear?:string}
@@ -53,16 +63,37 @@ export const styleKey=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-');
 export const isThermalTop=(i:Item)=>i.category==='Top'&&(i.kind==='Thermal top'||/\bthermal (?:shirt|top|undershirt)\b/i.test(i.name));
 export const isThermalPants=(i:Item)=>i.category==='Bottom'&&(i.kind==='Thermal pants'||/\b(?:thermal (?:pants?|leggings|trousers|bottoms?)|long johns)\b/i.test(i.name));
 export const hasShirtCollar=(i:Item)=>baseKind(i.kind)==='Shirt'&&!['crew neck','v-neck','Henley','high neck'].includes(i.analysis?.neckline||'')&&i.analysis?.collar!=='none';
+// Formal means suitable for polished office/dress contexts, not necessarily black tie.
+export function inferDressCode(item:Item):DressCode{
+ const kind=baseKind(item.kind);
+ if(item.category==='Unclassified'||kind==='Other')return 'Unknown';
+ if(['Dress shoes','Blazer','Trousers'].includes(kind))return 'Formal';
+ if(kind==='Shirt'){
+  if(sleeveOf(item)==='Half sleeve'||['Denim','Linen'].includes(item.fabric)||['Oversized','Relaxed'].includes(item.fit)||!['Solid','Striped','Checked','Textured','Unknown'].includes(item.pattern))return 'Non-formal';
+  if(/\b(?:dress|formal|oxford) shirt\b/i.test(item.name)||item.formal>=3||sleeveOf(item)==='Full sleeve'&&item.pattern==='Solid')return 'Formal';
+  return 'Non-formal';
+ }
+ if(['Coat','Trench coat','Loafers','Boots','Belt','Watch','Scarf','Sweater','Turtleneck','Cardigan'].includes(kind))return item.formal>=3?'Formal':'Non-formal';
+ return 'Non-formal';
+}
+export const dressCodeOf=(i:Item)=>i.dressCodeSource==='manual'&&i.dressCode?i.dressCode:inferDressCode(i);
+// Keep the original nuanced 0–4 estimate; the explicit classification guides formality.
+export const formalityScore=(i:Item)=>i.dressCode==='Formal'?Math.max(3,i.formal):i.dressCode==='Non-formal'?Math.min(2,i.formal):i.formal;
 export function normalizeGarmentType(item:Item):Item{
- if(isThermalPants(item)&&item.kind!=='Thermal pants')return {...item,kind:'Thermal pants'};
- if(isThermalTop(item)&&item.kind!=='Thermal top')return {...item,kind:'Thermal top'};
- if(item.category==='Outerwear'&&item.kind==='Coat'&&/\btrench[ -]coat\b/i.test(item.name))return {...item,kind:'Trench coat'};
- if(item.category!=='Top')return item;
- if(item.kind==='Tank')return {...item,kind:'Other'};
- if(item.kind==='Shirt'&&item.analysis?.shirtSleeveChecked){const kind=shirtKindFromSleeve(item.analysis.sleeve);if(kind!=='Shirt')return {...item,kind};}
- if(item.kind==='Oversized T-shirt'&&item.fit!=='Oversized')return {...item,fit:'Oversized'};
- if(item.kind==='T-shirt'&&item.fit==='Oversized')return {...item,kind:'Oversized T-shirt'};
- return item;
+ let next=item;
+ const patch=(p:Partial<Item>)=>{if(Object.entries(p).some(([k,v])=>next[k as keyof Item]!==v))next={...next,...p}};
+ if(isThermalPants(next))patch({kind:'Thermal pants'});
+ if(isThermalTop(next))patch({kind:'Thermal top'});
+ if(next.category==='Outerwear'&&next.kind==='Coat'&&/\btrench[ -]coat\b/i.test(next.name))patch({kind:'Trench coat'});
+ if(next.category==='Top'){
+  if(next.kind==='Tank')patch({kind:'Other'});
+  if(baseKind(next.kind)==='Shirt'){const sleeveLength=sleeveOf(next);patch({kind:'Shirt',sleeveLength});}
+  if(next.kind==='Oversized T-shirt')patch({fit:'Oversized'});
+  if(next.kind==='T-shirt'&&next.fit==='Oversized')patch({kind:'Oversized T-shirt'});
+ }
+ if(baseKind(next.kind)!=='Shirt'&&next.sleeveLength!==undefined)patch({sleeveLength:undefined});
+ patch({dressCode:dressCodeOf(next),dressCodeSource:next.dressCodeSource==='manual'?'manual':'auto'});
+ return next;
 }
 export function normalizeWardrobeTypes(state:State):State{
  const items=state.items.map(normalizeGarmentType);
