@@ -31,6 +31,11 @@ EXPORT int outfit_score(int compatibility,int formality,int target,int warmth,in
  double result=0.30*compatibility+0.20*occasion+0.20*climate+0.12*style+0.08*preference+0.05*freshness+0.05*proportion;
  return std::clamp(static_cast<int>(std::lround(result)),0,100);
 }
+// Version 2 weights: whole-outfit metrics computed from visual garment attributes.
+EXPORT int fashion_score(int silhouette,int color,int occasion,int visual,int pattern,int taste,int weather,int texture,int finishing,int freshness) {
+ const int weighted=20*silhouette+18*color+12*occasion+12*visual+10*pattern+10*taste+8*weather+5*texture+3*finishing+2*freshness;
+ return std::clamp(static_cast<int>(std::lround(weighted/100.0)),0,100);
+}
 // A marginal coverage score used by the trip planner.
 EXPORT int packing_priority(int new_days,int new_items,int score) {
  return new_days*1000/(std::max(1,new_items)) + score;

@@ -1,5 +1,6 @@
 import {env,pipeline,type ZeroShotImageClassificationPipeline} from '@huggingface/transformers';
 import {patternLabels,graphicPrompt,plainPrompt,otherPrompt,resolvePattern,type PatternEvidence} from './patternRecognition.ts';
+import {analysisPrompts,resolveVisualAnalysis} from './visualAnalysis.ts';
 import type {Category,Item} from './model.ts';
 
 env.allowLocalModels=false;
@@ -10,16 +11,16 @@ if(env.backends.onnx.wasm){
 }
 const model='Xenova/clip-vit-base-patch32';
 const types:[string,Category,string,number,number][]=[
- ['button-down collared shirt','Top','Shirt',2,3],['regular fit short sleeve crew-neck T-shirt','Top','T-shirt',1,1],['oversized boxy loose-fitting short sleeve T-shirt with dropped shoulders','Top','Oversized T-shirt',1,1],['polo shirt','Top','Polo',1,2],['knitted wool sweater or knitted pullover','Top','Sweater',3,2],['hoodless crewneck cotton fleece sweatshirt with ribbed cuffs and hem','Top','Sweatshirt',3,1],['hooded sweatshirt with a visible hood','Top','Hoodie',3,1],
+ ['button-down collared shirt','Top','Shirt',2,3],['regular fit short sleeve crew-neck T-shirt','Top','T-shirt',1,1],['oversized boxy loose-fitting short sleeve T-shirt with dropped shoulders','Top','Oversized T-shirt',1,1],['polo shirt','Top','Polo',1,2],['knitted wool sweater or knitted pullover','Top','Sweater',3,2],['hoodless crewneck cotton fleece sweatshirt with ribbed cuffs and hem','Top','Sweatshirt',3,1],['hooded sweatshirt with a visible hood','Top','Hoodie',3,1],['thin thermal long underwear base-layer shirt','Top','Thermal top',2,0],
  ['denim jeans','Bottom','Jeans',2,1],['tailored dress trousers','Bottom','Trousers',2,3],['cotton chino pants','Bottom','Chinos',2,2],['cargo pants with large side utility pockets','Bottom','Cargo pants',2,1],['shorts','Bottom','Shorts',1,1],['sweatpants or joggers','Bottom','Joggers',2,0],
  ['sneakers or trainers','Shoes','Sneakers',1,1],['loafers','Shoes','Loafers',1,3],['boots','Shoes','Boots',3,2],['formal lace-up dress shoes','Shoes','Dress shoes',1,4],['sandals','Shoes','Sandals',0,1],
  ['casual jacket','Outerwear','Jacket',3,2],['suit blazer','Outerwear','Blazer',2,4],['winter coat or parka','Outerwear','Coat',4,3],['knitted cardigan','Outerwear','Cardigan',3,2],
- ['belt','Accessory','Belt',0,2],['wristwatch','Accessory','Watch',0,2],['scarf','Accessory','Scarf',2,2],['hat or cap','Accessory','Hat',1,1],['bag or backpack','Accessory','Bag',0,1],['non-clothing object or whole outfit with several garments','Unclassified','Other',0,0]
+ ['belt','Accessory','Belt',0,2],['wristwatch','Accessory','Watch',0,2],['scarf','Accessory','Scarf',2,2],['hat or cap','Accessory','Hat',1,1],['bag or backpack','Accessory','Bag',0,1],['winter gloves','Accessory','Gloves',2,1],['sunglasses','Accessory','Sunglasses',0,1],['non-clothing object or whole outfit with several garments','Unclassified','Other',0,0]
 ];
 let loading:Promise<ZeroShotImageClassificationPipeline>|undefined;
 const createClassifier=pipeline as unknown as (task:string,name:string,options:{device:string;dtype:string;revision:string;progress_callback:(p:{status:string;progress:number})=>void})=>Promise<ZeroShotImageClassificationPipeline>;
 type Prediction={label:string;score:number};
-self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patternOnly?:boolean}>)=>{
+self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patternOnly?:boolean;analysisCategory?:Category|"reference"}>)=>{
  try{
   loading??=createClassifier('zero-shot-image-classification',model,{device:'wasm',dtype:'q8',revision:'6b7c523703ae26e39be4b03774966f8571c7f523',progress_callback:p=>{if(p.status==='progress')self.postMessage({progress:'Downloading recognition model… '+Math.round(p.progress)+'%'})}});
   const classifier=await loading;
@@ -32,6 +33,10 @@ self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patte
    const verification=votes[0]?.label===graphicPrompt?await classify([graphicPrompt,plainPrompt,otherPrompt]):[];
    return resolvePattern(votes,e.data.evidence,verification);
   }
+  async function analyze(category:Category|'reference'){
+   return resolveVisualAnalysis(category,await classify(analysisPrompts(category)),category==='reference'?undefined:e.data.evidence);
+  }
+  if(e.data.analysisCategory){self.postMessage({result:{analysis:await analyze(e.data.analysisCategory)}});return}
   if(e.data.patternOnly){self.postMessage({result:{pattern:await classifyPattern()}});return}
   const [kind]=await classify(types.map(x=>x[0]));
   const record=types.find(x=>x[0]===kind?.label);
@@ -45,6 +50,7 @@ self.onmessage=async(e:MessageEvent<{photo:string;evidence:PatternEvidence;patte
   const [fabric]=await classify(['cotton fabric','denim fabric','linen fabric','wool fabric','leather material','synthetic polyester fabric','unidentifiable material']);
   const fabricMap:Record<string,string>={'cotton fabric':'Cotton','denim fabric':'Denim','linen fabric':'Linen','wool fabric':'Wool','leather material':'Leather','synthetic polyester fabric':'Synthetic'};
   const result:Partial<Item>={category:record[1],kind:garmentKind,fit:garmentKind==='Oversized T-shirt'?'Oversized':'Regular',warmth:record[3],formal:record[4],pattern,fabric:fabric&&fabric.score>=.45?fabricMap[fabric.label]||'Other':'Other',recognition:'vision',recognitionNote:'Visual estimates; exact fabric, fit and warmth cannot be verified from a photo.'};
+  try{result.analysis=await analyze(record[1])}catch{/* core garment recognition remains useful */}
   self.postMessage({result});
  }catch{loading=undefined;self.postMessage({error:'Clothing recognition unavailable or uncertain.'})}
 };
