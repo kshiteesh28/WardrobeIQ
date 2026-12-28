@@ -1,6 +1,7 @@
-import {baseColors, colorFamily,colorMatches, fits,type Item,type State,type Outfit,type Occasion,type Inspiration} from './model.ts';
+import {baseColors, colorFamily,colorMatches, fits,type Item,type State,type Outfit,type Occasion,type Inspiration,type LayeringMode} from './model.ts';
 import {colorHarmony,patternHarmony,patternStrength,textureHarmony,silhouette,contextScore,visualStyle,visualPair,preference,itemTaste,mean,fashionScore,referenceSimilarity} from './fashion.ts';
 import {styles} from './styles.ts';
+import {buildLayerStacks,canLayer,layerQuality,layerReason,outfitPieces} from './layering.ts';
 import {pieceMatch,recipeMatch,type Recipe} from './lookbook.ts';
 type Native={_color_score:(a:number,b:number)=>number;_pair_score:(...a:number[])=>number;_outfit_score:(...a:number[])=>number;_packing_priority:(...a:number[])=>number;_fashion_score?:(...a:number[])=>number};
 let native:Native|undefined;
@@ -13,29 +14,25 @@ export function colorScore(a:number,b:number){return native?native._color_score(
 export function pairScore(a:Item,b:Item){return clamp(Math.round(.60*colorHarmony(a,b)+.25*patternHarmony(a,b)+.15*textureHarmony(a,b)-4*Math.abs(a.formal-b.formal)))}
 export const targetFormal:Record<Occasion,number>={Campus:1,Casual:1,'Smart casual':3,Interview:4,Business:3,Date:3,'Coffee date':2,'Dinner date':3,Party:3,Nightclub:2,Formal:4,Travel:1,Outdoor:1,Gym:0};
 export function rankScore(c:number,f:number,t:number,w:number,temp:number,s:number,p:number,fresh:number,proportion:number){if(native)return native._outfit_score(c,f,t,w,temp,s,p,fresh,proportion);const target=temp<0?10:temp<8?8:temp<15?6:temp<23?4:2;return clamp(Math.round(.3*c+.2*Math.max(0,100-22*Math.abs(f-t))+.2*Math.max(0,100-16*Math.abs(w-target))+.12*s+.08*p+.05*fresh+.05*proportion))}
-export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration):Outfit[]{
+export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration,layering:LayeringMode='Auto'):Outfit[]{
  const style=styles.find(s=>s.name===styleName)||styles[1];
  const candidates=state.items.filter(i=>i.available);
- const relevance=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(i.kind))*3+itemTaste(state,i)*2-Math.abs(i.formal-targetFormal[occasion]);
+ const relevanceFor=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(i.kind))*3+itemTaste(state,i)*2-Math.abs(i.formal-targetFormal[occasion]);
+ const relevanceCache=new Map(candidates.map(i=>[i.id,relevanceFor(i)]));const relevance=(i:Item)=>relevanceCache.get(i.id)||0;
  const by=(c:string,max:number)=>candidates.filter(i=>i.category===c).sort((a,b)=>relevance(b)-relevance(a)).slice(0,max);
  const tops=by('Top',18),bottoms=by('Bottom',18),shoes=by('Shoes',12),outer=by('Outerwear',9),accessories=by('Accessory',18);
- if(!tops.length||!bottoms.length||!shoes.length)return [];
+ if((!tops.length&&!outer.some(i=>i.kind==='Overshirt'))||!bottoms.length||!shoes.length)return [];
  const used=new Map<string,number>();state.wear.filter(w=>!w.planned).slice(-10).forEach(w=>w.ids.forEach(i=>used.set(i,(used.get(i)||0)+1)));
- const needOuter=temp<12,wantsLayer=recipe?.pieces.some(p=>p.category==='Outerwear'),layers=(needOuter||wantsLayer||outer.some(i=>i.id===required))&&outer.length?outer:[undefined];
- const midKinds=['Sweater','Sweatshirt','Hoodie','Cardigan'];
- const mids=[...tops.filter(i=>midKinds.includes(i.kind)),...outer.filter(i=>i.kind==='Cardigan')].slice(0,8);
+ const needOuter=temp<12,wantsLayer=!!recipe?.pieces.some(p=>p.category==='Outerwear');
+ const stacks=buildLayerStacks(tops,outer,occasion,temp,layering,required,wantsLayer,!!recipe);
  const featureCache=new Map<string,[number,number,number,number]>(),pairCache=new Map<string,number>();
- function pairFeatures(a:Item,b:Item){const key=[a.id,b.id].sort().join('|');let value=featureCache.get(key);if(!value){value=[colorHarmony(a,b),patternHarmony(a,b),textureHarmony(a,b),visualPair(a,b)];featureCache.set(key,value)}return value}
- function pair(a:Item,b:Item){const key=[a.id,b.id].sort().join('|');let value=pairCache.get(key);if(value===undefined){const [c,p,t]=pairFeatures(a,b);value=clamp(.60*c+.25*p+.15*t-4*Math.abs(a.formal-b.formal));pairCache.set(key,value)}return value}
- function bestCompatible(pool:Item[],pieces:Item[]){return pool.reduce<Item|undefined>((best,i)=>!best||mean(pieces.map(p=>pair(i,p)))+relevance(i)>mean(pieces.map(p=>pair(best!,p)))+relevance(best)?i:best,undefined)}
+ function pairFeatures(a:Item,b:Item){const key=a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;let value=featureCache.get(key);if(!value){value=[colorHarmony(a,b),patternHarmony(a,b),textureHarmony(a,b),visualPair(a,b)];featureCache.set(key,value)}return value}
+ function pair(a:Item,b:Item){const key=a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;let value=pairCache.get(key);if(value===undefined){const [c,p,t]=pairFeatures(a,b);value=clamp(.60*c+.25*p+.15*t-4*Math.abs(a.formal-b.formal));pairCache.set(key,value)}return value}
+ function bestCompatible(pool:Item[],pieces:Item[]){let best:Item|undefined,bestScore=-Infinity;for(const i of pool){const score=mean(pieces.map(p=>pair(i,p)))+relevance(i);if(score>bestScore){bestScore=score;best=i}}return best}
  const result:Outfit[]=[];
- for(const top of tops)for(const bottom of bottoms)for(const shoe of shoes)for(const layer of layers){
-  const pieces=[top,bottom,shoe,...(layer?[layer]:[])];
-  // Add a compatible midlayer only over a suitable base, not a second bulky hoodie.
-  if(temp<5&&layer&&layer.kind!=='Cardigan'&&!midKinds.includes(top.kind)&&top.fit!=='Oversized'){
-   const mid=bestCompatible(mids.filter(i=>i.id!==top.id&&i.id!==layer.id&&i.fit!=='Oversized'),pieces);
-   if(mid)pieces.splice(1,0,mid);
-  }
+ for(const stack of stacks)for(const bottom of bottoms)for(const shoe of shoes){
+  const top=stack.base,mid=stack.mid,layer=stack.outer;
+  const pieces=[top,...(mid?[mid]:[]),...(layer?[layer]:[]),bottom,shoe];
   const core=[...pieces];
   const wanted=accessories.find(i=>i.id===required);
   if(wanted)pieces.push(wanted);
@@ -51,31 +48,40 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
   const target=temp<0?10:temp<8?8:temp<15?6:temp<23?4:2;
   const climate=clamp(100-14*Math.abs(warmth-target));
   const styleMatch=mean(core.map(i=>(style.colors.some(c=>colorMatches(c,i.color))?55:15)+(style.kinds.includes(i.kind)?45:15)));
-  const visual=clamp(.55*styleMatch+.20*mean(core.map(i=>visualStyle(i,style)))+.25*mean(visualPairs));
+  const layerFit=mean([...(mid?[layerQuality(top,mid)]:[]),...(layer?[layerQuality(mid||top,layer)]:[])],styleMatch);
+  const visual=clamp(.48*styleMatch+.20*mean(core.map(i=>visualStyle(i,style)))+.22*mean(visualPairs)+.10*layerFit);
   const personal=preference(state,pieces,style.name);
   const usage=pieces.reduce((n,i)=>n+(used.get(i.id)||0),0);
-  const proportion=silhouette(top,bottom,shoe,layer,state,style.name);
+  const proportion=silhouette(mid||top,bottom,shoe,layer,state,style.name);
   const wearable=pieces.filter(i=>i.category==='Accessory');
   const finishing=clamp(.65*mean([pair(shoe,bottom),pair(shoe,top)])+.35*mean(wearable.flatMap(i=>core.map(p=>pair(i,p))),85));
   const values=[proportion,palette,form,visual,pattern,personal,climate,mean(textures),finishing,clamp(100-8*usage)];
   let score=native?._fashion_score?native._fashion_score(...values):fashionScore(values);
   const missing:string[]=[];
-  if(needOuter&&!layer)missing.push('Warm outerwear');
+  if(needOuter&&!layer&&!(temp>=5&&mid?.category==='Outerwear'&&mid.warmth>=2))missing.push('Warm outerwear');
   else if(temp<0&&(warmth<target-2||shoe.kind!=='Boots'))missing.push('Check winter insulation and footwear');
+  if(top.kind==='Thermal top'&&!mid)missing.push('A visible insulating top over the thermal base');
   if(wantsLayer&&!layer&&!needOuter)missing.push('Reference outerwear');
   if((occasion==='Formal'||occasion==='Interview')&&form<=35)missing.push('Dress-code appropriate pieces');
   const reasons=[palette>=85?'Harmonious palette':'Contrasting palette',pattern>=87?'Balanced patterns':'Statement patterns',proportion>=85?'Balanced silhouette':'Relaxed proportions',visual>=75?'Strong '+style.name.toLowerCase()+' match':'Alternative aesthetic'];
-  if(layer)reasons.push(core.length>4?'Coordinated base, mid and outer layers':'Includes a weather layer');
+  if(mid||layer){reasons.push(layerReason(stack));if(mid&&layer)reasons.push('Three coordinated upper layers');if(needOuter&&layer)reasons.push('Includes a weather layer')}
   if(wearable.length)reasons.push('Coordinated accessories');
   if(recipe){const match=recipeMatch(core,recipe);score=Math.round(.55*score+.45*match);reasons.push('Outfit formula match: '+match+'%')}
   else if(reference){const match=referenceSimilarity(core,reference);score=Math.round(.7*score+.3*match);reasons.push('Reference match: '+Math.round(match)+'%')}
   if(missing.length)score=Math.min(65,score-12*missing.length);
   const breakdown=Object.fromEntries(['Silhouette','Color','Occasion','Visual style','Pattern','Preference','Weather','Texture','Finishing','Freshness'].map((key,i)=>[key,Math.round(values[i])]));
-  result.push({ids:pieces.map(i=>i.id),score:clamp(score),style:style.name,occasion,reasons,missing,breakdown});
+  result.push({pieces:outfitPieces(stack,bottom,shoe,wearable),ids:pieces.map(i=>i.id),score:clamp(score),style:style.name,occasion,reasons,missing,breakdown});
  }
- return result.sort((a,b)=>b.score-a.score||a.ids.join().localeCompare(b.ids.join())).slice(0,limit);
+ const sorted=result.sort((a,b)=>b.score-a.score||a.ids.join().localeCompare(b.ids.join()));
+ const ranked=sorted.slice(0,limit);
+ // Auto mode offers a strong fashion-layered alternative, not just near-identical single tops.
+ if(layering==='Auto'&&!recipe&&limit>=3&&limit<=12&&temp>=12){
+  const layered=(o:Outfit)=>o.pieces?.some(p=>p.role==='Midlayer'||p.role==='Outer layer');
+  if(!ranked.some(layered)){const alternative=sorted.find(o=>layered(o)&&!o.missing.length);if(alternative&&alternative.score>=ranked[0].score-12){if(ranked.length===limit)ranked.pop();ranked.push(alternative)}}
+ }
+ return ranked.sort((a,b)=>b.score-a.score||a.ids.join().localeCompare(b.ids.join()));
 }
-export function graph(items:Item[]){return items.map(item=>{const matches=items.filter(i=>i.id!==item.id&&i.category!==item.category).map(i=>({item:i,score:pairScore(item,i)})).sort((a,b)=>b.score-a.score);return {item,matches,strong:matches.filter(m=>m.score>=80).length}}).sort((a,b)=>b.strong-a.strong)}
+export function graph(items:Item[]){return items.map(item=>{const matches=items.filter(i=>i.id!==item.id&&(i.category!==item.category||canLayer(item,i,'Casual',18,'mid')||canLayer(i,item,'Casual',18,'mid'))).map(i=>({item:i,score:pairScore(item,i)})).sort((a,b)=>b.score-a.score);return {item,matches,strong:matches.filter(m=>m.score>=80).length}}).sort((a,b)=>b.strong-a.strong)}
 export function packing(state:State,days:number,occasion:Occasion,style:string,temp:number,max:number){
  const pool=generate(state,occasion,style,temp,250).filter(o=>o.score>=55&&!o.missing.length),chosen:Outfit[]=[],bag=new Set<string>();
  while(chosen.length<days){const available=pool.filter(o=>!chosen.includes(o)&&new Set([...bag,...o.ids]).size<=max);if(!available.length)break;

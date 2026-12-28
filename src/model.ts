@@ -9,7 +9,7 @@ export const palette:Record<Color,string> = {White:'#f9f8f4',Cream:'#e5d9bd',Bei
 const families:Record<typeof additionalColors[number],BaseColor>={Ivory:'Cream','Off-white':'White',Oatmeal:'Cream',Sand:'Beige',Khaki:'Olive',Taupe:'Beige',Camel:'Brown',Tan:'Brown',Caramel:'Brown',Chocolate:'Brown',Espresso:'Brown',Coffee:'Brown',Rust:'Orange',Terracotta:'Orange',Copper:'Orange',Mustard:'Yellow',Gold:'Yellow','Butter yellow':'Yellow',Burgundy:'Red',Maroon:'Red',Wine:'Red',Coral:'Pink',Salmon:'Pink','Dusty pink':'Pink',Blush:'Pink',Lavender:'Purple',Plum:'Purple',Lilac:'Purple','Sky blue':'Blue','Powder blue':'Blue','Denim blue':'Blue','Royal blue':'Blue',Teal:'Green',Turquoise:'Blue',Mint:'Green',Sage:'Olive',Moss:'Olive','Forest green':'Green',Emerald:'Green',Charcoal:'Grey',Slate:'Grey',Silver:'Grey',Stone:'Beige'};
 export const colorFamily=(color:Color):BaseColor=>families[color as keyof typeof families]||color as BaseColor;
 export const colorMatches=(a:Color,b:Color)=>a===b||colorFamily(a)===colorFamily(b);
-export const kinds:Record<Category,string[]> = {Top:['T-shirt','Oversized T-shirt','Shirt','Polo','Sweater','Sweatshirt','Hoodie','Thermal top','Other'],Bottom:['Jeans','Trousers','Chinos','Cargo pants','Shorts','Joggers','Other'],Shoes:['Sneakers','Loafers','Boots','Dress shoes','Sandals','Other'],Outerwear:['Jacket','Blazer','Coat','Cardigan','Other'],Accessory:['Belt','Watch','Scarf','Hat','Bag','Gloves','Sunglasses','Other'],Unclassified:['Other']};
+export const kinds:Record<Category,string[]> = {Top:['T-shirt','Oversized T-shirt','Shirt','Polo','Sweater','Sweatshirt','Hoodie','Knit vest','Turtleneck','Thermal top','Other'],Bottom:['Jeans','Trousers','Chinos','Cargo pants','Shorts','Joggers','Other'],Shoes:['Sneakers','Loafers','Boots','Dress shoes','Sandals','Other'],Outerwear:['Jacket','Blazer','Coat','Cardigan','Overshirt','Other'],Accessory:['Belt','Watch','Scarf','Hat','Bag','Gloves','Sunglasses','Other'],Unclassified:['Other']};
 export const occasions=['Campus','Casual','Smart casual','Interview','Business','Date','Coffee date','Dinner date','Party','Nightclub','Formal','Travel','Outdoor','Gym'] as const;
 export type Occasion=typeof occasions[number];
 export const fits=['Slim','Regular','Relaxed','Oversized','Tailored'] as const;
@@ -24,7 +24,10 @@ export interface VisualAnalysis {
  neckline?:string; sleeve?:string; collar?:string; cut?:string; length?:string; rise?:string; texture?:string; weight?:string; details?:string; patternScale?:string; patternIntensity?:number;
 }
 export interface Item {analysis?:VisualAnalysis;detectedColors?:{color:Color;hex:string;share:number}[];recognition?:'vision'|'color-only';recognitionNote?:string;id:string;name:string;category:Category;kind:string;color:Color;shade?:string;fit:Fit;fabric:string;pattern:string;warmth:number;formal:number;favorite:boolean;available:boolean;price:number;notes:string;photo?:string;imagePath?:string;created:string}
-export interface Outfit {breakdown?:Record<string,number>;ids:string[];score:number;style:string;occasion:Occasion;reasons:string[];missing:string[]}
+export const layeringModes=['Auto','Layered','Minimal layers'] as const;
+export type LayeringMode=typeof layeringModes[number];
+export interface OutfitPiece {id:string;role:'Base'|'Midlayer'|'Outer layer'|'Bottom'|'Shoes'|'Accessory';wear?:string}
+export interface Outfit {pieces?:OutfitPiece[];breakdown?:Record<string,number>;ids:string[];score:number;style:string;occasion:Occasion;reasons:string[];missing:string[]}
 export interface Wear {id:string;date:string;ids:string[];style:string;rating:number;occasion:Occasion;planned:boolean}
 export interface Inspiration {analysis?:VisualAnalysis;id:string;title:string;style:string;colors:Color[];notes:string;photo?:string;imagePath?:string}
 export interface Profile {height:number;proportions:boolean;city:string;dark:boolean;style:string;temperature:number}
