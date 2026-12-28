@@ -4,7 +4,7 @@ import {compressPhoto,readPatternEvidence} from './storage.ts';
 
 let worker:Worker|undefined;
 let recognizing=false;
-export async function recognizePhoto(photo:string,onProgress:(status:string)=>void,evidence?:PatternEvidence,patternOnly=false,analysisCategory?:Category|"reference"):Promise<Partial<Item>>{
+export async function recognizePhoto(photo:string,onProgress:(status:string)=>void,evidence?:PatternEvidence,patternOnly=false,analysisCategory?:Category|"reference",shirtSleeveCheck=false):Promise<Partial<Item>>{
  const measured=evidence||await readPatternEvidence(photo);
  if(recognizing)return Promise.reject(Error('Recognition already running'));
  return new Promise((resolve,reject)=>{
@@ -15,7 +15,7 @@ export async function recognizePhoto(photo:string,onProgress:(status:string)=>vo
   const timer=setTimeout(fail,120000);
   function message(e:MessageEvent){if(e.data.progress)onProgress(e.data.progress);else if(e.data.result){finish();resolve({...e.data.result,pattern:guardGraphic(e.data.result.pattern,measured)})}else fail()}
   function error(){fail()}
-  w.addEventListener('message',message);w.addEventListener('error',error);w.postMessage({photo,evidence:measured,patternOnly,analysisCategory});
+  w.addEventListener('message',message);w.addEventListener('error',error);w.postMessage({photo,evidence:measured,patternOnly,analysisCategory,shirtSleeveCheck});
  });
 }
 export async function importPhoto(file:File,onProgress:(status:string)=>void,onPreview:(photo:string)=>void):Promise<Item>{
@@ -47,8 +47,8 @@ export function applyPatternCorrection(item:Item,pattern:string):Item{
   ?[item.color,pattern==='Solid'||pattern==='Unknown'?'':pattern.toLowerCase(),item.kind.toLowerCase()].filter(Boolean).join(' '):item.name};
 }
 
-export async function analyzeExistingPhoto(photo:string,category:Category|'reference',onProgress:(status:string)=>void):Promise<VisualAnalysis>{
- const result=await recognizePhoto(photo,onProgress,undefined,false,category);
+export async function analyzeExistingPhoto(photo:string,category:Category|'reference',onProgress:(status:string)=>void,shirtSleeveCheck=false):Promise<VisualAnalysis>{
+ const result=await recognizePhoto(photo,onProgress,undefined,false,category,shirtSleeveCheck);
  if(!result.analysis)throw Error('Detailed photo analysis unavailable');
  return result.analysis;
 }
