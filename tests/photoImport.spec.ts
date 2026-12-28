@@ -73,3 +73,29 @@ test('oversized T-shirt photo import sets the correct type and fit, and Tank is 
  await expect(editor.getByRole('combobox',{name:'Fit',exact:true})).toHaveValue('Oversized');
  await expect(editor.getByRole('option',{name:'Tank',exact:true})).toHaveCount(0);
 });
+
+test('stored photo analysis enriches corrections and persists without reupload',async({page,isMobile})=>{
+ await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{analysis:{version:2,neckline:"collared",texture:"smooth",traits:{minimal:1}}}})'}));
+ await page.goto('/');await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await page.evaluate(async()=>{
+  const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,96,96);
+  const photo=canvas.toDataURL('image/png');
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('wardrobeiq-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+  const previous=await new Promise<any>((resolve,reject)=>{const r=db.transaction('profiles').objectStore('profiles').get('local');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+  const item={id:'corrected-white-shirt',name:'White shirt',category:'Top',kind:'Shirt',color:'White',pattern:'Solid',fabric:'Cotton',fit:'Regular',warmth:2,formal:2,available:true,favorite:true,price:17,notes:'Keep correction',created:'2026-12-27',recognition:'vision',photo,imagePath:'uid/garments/original.png'};
+  const state=previous?.state||{items:[],wear:[],inspiration:[],profile:{height:165,proportions:true,city:'Champaign, IL',dark:false,style:'Smart casual',temperature:18},feedback:{},saved:[]};state.items=[item];
+  await new Promise<void>((resolve,reject)=>{const tx=db.transaction('profiles','readwrite');tx.objectStore('profiles').put({state,revision:0,dirty:false},'local');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)});db.close();
+ });
+ await page.reload();await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
+ const original=await page.getByAltText('White shirt',{exact:true}).getAttribute('src');
+ await page.getByRole('button',{name:'Analyze saved photos'}).click();
+ await expect(page.getByText(/1 stored photo analyzed/)).toBeVisible();
+ await expect(page.getByAltText('White shirt',{exact:true})).toHaveAttribute('src',original!);
+ await expect(page.getByText('collared · smooth')).toBeVisible();
+ await page.reload();await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
+ await expect(page.getByText('collared · smooth')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Analyze saved photos'})).toHaveCount(0);
+ await expect(page.getByAltText('White shirt',{exact:true})).toHaveAttribute('src',original!);
+});
