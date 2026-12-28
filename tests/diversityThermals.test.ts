@@ -1,0 +1,63 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,newItem,normalizeGarmentType,type Item} from '../src/model.ts';
+import {generate} from '../src/scoring.ts';
+import {canLayer,buildLayerStacks} from '../src/layering.ts';
+import {similarLook} from '../src/diversity.ts';
+const item=(category:Item['category'],kind:string,o:Partial<Item>={}):Item=>({...newItem(category),kind,name:kind,...o});
+const tee=item('Top','T-shirt',{name:'Black tee',color:'Black',warmth:1,formal:1});
+const shirt=item('Top','Full-sleeve shirt',{name:'Cream Oxford',color:'Cream',warmth:2,formal:2});
+const sweatshirt=item('Top','Sweatshirt',{warmth:3,color:'Olive'});
+const round=item('Top','Shirt',{name:'Round neck shirt',analysis:{version:2,neckline:'crew neck',collar:'none'}});
+const jeans=item('Bottom','Jeans',{color:'Black'});
+const chinos=item('Bottom','Chinos',{color:'Beige'});
+const sneakers=item('Shoes','Sneakers',{color:'White'});
+const boots=item('Shoes','Boots',{color:'Brown',warmth:3});
+const coat=item('Outerwear','Coat',{warmth:4,color:'Black'});
+const thermal=item('Top','Thermal top',{warmth:2,color:'Grey',formal:0});
+const thermalPants=item('Bottom','Thermal pants',{warmth:2,color:'Black',formal:0});
+const state=(...items:Item[])=>({...initialState(),items});
+test('dress recommendations are unique by visible look; shoes, similar garments and one swaps become alternatives',()=>{
+ const extraShoe={...sneakers,id:'new-sneaker',name:'Black sneakers',color:'Black' as const};
+ const twin={...tee,id:'other-black-tee',name:'Second black tee'};
+ const s=state(tee,shirt,twin,jeans,chinos,sneakers,extraShoe,boots);
+ const raw=generate(s,'Casual','Minimalist',20,100,undefined,undefined,undefined,'Minimal layers',true);
+ const ranked=generate(s,'Casual','Minimalist',20,12,undefined,undefined,undefined,'Minimal layers');
+ assert.ok(raw.length>ranked.length);
+ assert.equal(ranked.length,2);
+ const map=new Map(s.items.map(i=>[i.id,i]));
+ assert.ok(ranked.every((o,i)=>ranked.slice(0,i).every(p=>!similarLook(o,p,map))));
+ assert.ok(ranked.every(o=>o.alternatives?.some(a=>a.role==='Shoes')));
+ assert.ok(ranked.some(o=>o.alternatives?.some(a=>a.role==='Bottom'||a.role==='Base')));
+ for(const o of ranked)for(const a of o.alternatives||[]){
+  const expected=o.ids.map(id=>id===a.fromId?a.toId:id).sort();
+  assert.ok(raw.some(r=>r.score===a.score&&r.ids.slice().sort().join()===expected.join()));
+ }
+ assert.equal(generate(s,'Casual','Minimalist',20,12,extraShoe.id,undefined,undefined,'Minimal layers').every(o=>o.ids.includes(extraShoe.id)),true);
+});
+test('hidden crew neck layers, redundant pullovers and incompatible shirt layers are rejected',()=>{
+ const sweater=item('Top','Sweater'),vest=item('Top','Knit vest'),hoodie=item('Top','Hoodie'),overshirt=item('Outerwear','Overshirt',{fit:'Slim'});
+ for(const base of [round,tee])for(const mid of [sweatshirt,sweater,vest,hoodie])assert.equal(canLayer(base,mid,'Casual',18,'mid'),false);
+ assert.equal(canLayer(shirt,sweater,'Casual',18,'mid'),true);
+ assert.equal(canLayer(shirt,vest,'Casual',18,'mid'),true);
+ assert.equal(canLayer(tee,shirt,'Casual',18,'mid'),true);
+ assert.equal(canLayer(sweatshirt,overshirt,'Casual',18,'mid'),false);
+ assert.equal(canLayer(sweater,item('Outerwear','Cardigan'),'Casual',18,'mid'),false);
+ assert.equal(canLayer(hoodie,coat,'Casual',-1,'outer'),true);
+ const stacks=buildLayerStacks([tee,round,sweatshirt,vest],[coat],'Casual',18,'Layered');
+ assert.ok(stacks.every(s=>s.mid?.kind!=='Sweatshirt'&&s.base.kind!=='Knit vest'));
+});
+test('thermals count for insulation, never replace visible tops or pants, and are not warm-weather pieces',()=>{
+ const s=state(tee,sweatshirt,jeans,boots,coat,thermal,thermalPants);
+ const cold=generate(s,'Casual','Winter layering',-1,12,tee.id,undefined,undefined,'Minimal layers');
+ assert.ok(cold.length);assert.ok(cold.every(o=>o.ids.includes(thermal.id)&&o.ids.includes(thermalPants.id)&&o.ids.includes(coat.id)&&o.ids.includes(jeans.id)));
+ assert.ok(cold.every(o=>o.pieces?.find(p=>p.id===tee.id)?.role==='Base'&&o.pieces.find(p=>p.id===thermal.id)?.role==='Thermal top'&&o.pieces.find(p=>p.id===thermalPants.id)?.role==='Thermal pants'));
+ assert.ok(generate(s,'Casual','Winter layering',-12,12,sweatshirt.id).length);
+ assert.ok(generate(s,'Casual','Winter layering',-1,12,thermalPants.id).length);
+ assert.ok(generate(s,'Casual','Minimalist',24).every(o=>!o.ids.includes(thermal.id)&&!o.ids.includes(thermalPants.id)));
+ assert.deepEqual(generate(state(thermal,thermalPants,boots,coat),'Casual','Winter layering',-1),[]);
+ assert.deepEqual(generate(state(tee,thermal,thermalPants,boots,coat),'Casual','Winter layering',-1),[]);
+ assert.ok(generate(state(tee,jeans,boots,coat,{...thermal,available:false}),'Casual','Winter layering',-1).length===0);
+ const legacy={...thermalPants,kind:'Joggers',name:'Black thermal pant',imagePath:'kept.png'};
+ assert.equal(normalizeGarmentType(legacy).kind,'Thermal pants');assert.equal(normalizeGarmentType(legacy).imagePath,'kept.png');
+});
