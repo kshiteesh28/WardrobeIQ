@@ -31,3 +31,33 @@ test('unavailable model still saves photo and permits retry without form entry',
  await expect(card.getByText('Type uncertain')).toBeVisible();
  await expect(card.getByRole('button',{name:'Retry recognition'})).toBeVisible();
 });
+
+test('plain shirt is saved without Graphic tag even if the worker incorrectly predicts Graphic',async({page})=>{
+ await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{category:"Top",kind:"Shirt",pattern:"Graphic",fabric:"Cotton",warmth:2,formal:2,recognition:"vision"}})'}));
+ await page.goto('/');await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await page.getByRole('button',{name:'Add garment',exact:true}).first().click();
+ await page.getByRole('dialog').locator('input[type=file]').nth(1).setInputFiles({name:'plain-shirt.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="white"/><rect x="40" y="40" width="120" height="120" fill="#77764a"/></svg>')});
+ await expect(page.getByRole('heading',{name:'My wardrobe'})).toBeVisible();
+ await expect(page.getByAltText('Olive shirt',{exact:true})).toBeVisible();
+ await expect(page.getByText('Olive graphic shirt',{exact:true})).toHaveCount(0);
+});
+
+test('recheck previously mislabelled plain shirt without changing its photo or other data',async({page,isMobile})=>{
+ await page.goto('/');await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await page.evaluate(async()=>{
+  const photo=document.createElement('canvas');photo.width=96;photo.height=96;const ctx=photo.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,96,96);ctx.fillStyle='#77764a';ctx.fillRect(19,19,58,58);
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('wardrobeiq-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+  const stored=await new Promise<any>((resolve,reject)=>{const r=db.transaction('profiles').objectStore('profiles').get('local');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+  const original={id:'legacy-plain-shirt',name:'Olive graphic shirt',category:'Top',kind:'Shirt',color:'Olive',pattern:'Graphic',fabric:'Cotton',fit:'Regular',warmth:2,formal:2,available:true,favorite:true,price:17,notes:'Keep this note',created:'2026-12-27',recognition:'vision',photo:photo.toDataURL('image/png')};
+  const state=stored?.state||{items:[],wear:[],inspiration:[],profile:{height:165,proportions:true,city:'Champaign, IL',dark:false,style:'Smart casual',temperature:18},feedback:{},saved:[]};
+  state.items.push(original);await new Promise<void>((resolve,reject)=>{const tx=db.transaction('profiles','readwrite');tx.objectStore('profiles').put({state,revision:0,dirty:false},'local');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)});db.close();
+ });
+ await page.reload();await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
+ await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
+ const originalPhoto=await page.getByAltText('Olive graphic shirt',{exact:true}).getAttribute('src');
+ await page.getByRole('button',{name:'Recheck graphic shirts'}).click();
+ await expect(page.getByAltText('Olive shirt',{exact:true})).toHaveAttribute('src',originalPhoto!);
+ await expect(page.getByAltText('Olive graphic shirt',{exact:true})).toHaveCount(0);
+ const card=page.locator('.item-card').filter({hasText:'Olive shirt'});
+ await expect(card.getByRole('button',{name:'Remove favorite'})).toBeVisible();
+});
