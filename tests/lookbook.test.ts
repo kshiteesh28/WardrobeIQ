@@ -5,12 +5,14 @@ import {initialState,newItem,kinds,colors} from '../src/model.ts';
 import {generate} from '../src/scoring.ts';
 import {styles} from '../src/styles.ts';
 
-test('100 valid outfit formulas, 20 per category, including layered winter outfits',()=>{
- assert.equal(recipes.length,100);
- assert.equal(new Set(recipes.map(r=>r.id)).size,100);
- assert.equal(new Set(recipes.map(r=>r.pieces.map(p=>p.label).join('|'))).size,100);
- assert.equal(new Set(recipes.map(r=>r.pieces.map(p=>[p.category,p.color,p.kind].join(':')).join('|'))).size,100);
- for(const c of lookCategories)assert.equal(recipes.filter(r=>r.category===c).length,20);
+test('300 valid outfit formulas, 60 per category, including layered winter outfits',()=>{
+ assert.equal(recipes.length,300);
+ assert.equal(new Set(recipes.map(r=>r.id)).size,300);
+ assert.equal(new Set(recipes.map(r=>r.pieces.map(p=>p.label).join('|'))).size,300);
+ assert.equal(new Set(recipes.map(r=>r.pieces.map(p=>[p.category,p.color,p.kind].join(':')).join('|'))).size,300);
+ const seen=new Set(recipes.slice(0,100).map(r=>r.pieces.filter(p=>p.category!=='Shoes').map(p=>[p.category,p.color,p.kind].join(':')).join('|')));
+ for(const r of recipes.slice(100)){const signature=r.pieces.filter(p=>p.category!=='Shoes').map(p=>[p.category,p.color,p.kind].join(':')).join('|');assert.ok(!seen.has(signature),r.id);seen.add(signature)}
+ for(const c of lookCategories)assert.equal(recipes.filter(r=>r.category===c).length,60);
  for(const r of recipes){assert.ok(styles.some(s=>s.name===r.style));assert.deepEqual(r.pieces.slice(0,3).map(p=>p.category),['Top','Bottom','Shoes']);for(const p of r.pieces){assert.ok(colors.includes(p.color));assert.ok(kinds[p.category].includes(p.kind))};if(r.category==='Winter'){assert.equal(r.pieces[3]?.category,'Outerwear');assert.equal(r.pieces[2].kind,'Boots')}}
 });
 test('recipe matching detects type and color, excludes unavailable pieces, and prefers the target combination',()=>{
