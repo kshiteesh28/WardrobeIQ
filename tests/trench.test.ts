@@ -23,10 +23,10 @@ const coat=garment('Outerwear','Coat',{warmth:4});
 const blazer=garment('Outerwear','Blazer',{formal:4});
 const state={...initialState(),items:[trench,shirt,knit,tee,jeans,chinos,shorts,cargos,joggers,sneakers,shoes,sandals,coat,blazer]};
 test('legacy named trench type changes only kind, is idempotent, preserves photo and warmth',()=>{
- assert.ok(kinds.Outerwear.includes('Trench coat'));assert.deepEqual(trench,{...old,kind:'Trench coat'});
+ assert.ok(kinds.Outerwear.includes('Trench coat'));assert.deepEqual(trench,{...old,kind:'Trench coat',dressCode:'Formal',dressCodeSource:'auto'});
  assert.equal(normalizeGarmentType(trench),trench);
  const s={...state,items:[old,coat]};const fixed=normalizeWardrobeTypes(s);
- assert.deepEqual(fixed.items,[trench,coat]);assert.equal(normalizeWardrobeTypes(fixed),fixed);
+ assert.deepEqual(fixed.items,[trench,normalizeGarmentType(coat)]);assert.equal(normalizeWardrobeTypes(fixed),fixed);
 });
 test('trench outfits favor real long bottoms, varied bases and detailed wear instructions',()=>{
  const outfits=generate(state,'Smart casual','Smart casual',18,12,trench.id);
