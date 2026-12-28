@@ -1,4 +1,4 @@
-import {baseKind,colorFamily,hasShirtCollar,isThermalTop,type Item,type LayeringMode,type Occasion,type OutfitPiece} from './model.ts';
+import {baseKind,sleeveOf,colorFamily,hasShirtCollar,isThermalTop,type Item,type LayeringMode,type Occasion,type OutfitPiece} from './model.ts';
 import {colorHarmony,patternHarmony,patternStrength} from './fashion.ts';
 import {baseWear,bottomWear,shoeWear,accessoryWear} from './wearGuide.ts';
 import {weatherEligibleStack,winterShell} from './climate.ts';
@@ -6,7 +6,7 @@ export interface LayerStack {base:Item;mid?:Item;outer?:Item}
 const tees=new Set(['T-shirt','Oversized T-shirt']);
 const isTee=(i:Item)=>tees.has(i.kind)||baseKind(i.kind)==='Shirt'&&!hasShirtCollar(i);
 // A collar and full-length cuffs must actually be visible for this preppy combination.
-const cuffableShirt=(i:Item)=>hasShirtCollar(i)&&i.kind!=='Half-sleeve shirt'&&i.analysis?.sleeve!=='short'&&(i.kind==='Full-sleeve shirt'||i.analysis?.sleeve==='long');
+const cuffableShirt=(i:Item)=>hasShirtCollar(i)&&sleeveOf(i)==='Full sleeve';
 const midTypes=new Set(['Shirt','Sweater','Sweatshirt','Knit vest','Hoodie','Cardigan','Overshirt']);
 const outerTypes=new Set(['Jacket','Blazer','Coat','Trench coat','Cardigan','Overshirt']);
 const dressy=new Set<Occasion>(['Formal','Interview','Business']);
@@ -20,7 +20,7 @@ export function canLayer(inner:Item,outer:Item,occasion:Occasion,temp:number,slo
  // A hidden tee under a pullover is functional underwear, not a visible styling combination.
  if(outer.kind==='Hoodie')return false;
  if(baseKind(outer.kind)==='Shirt'&&!hasShirtCollar(outer))return false;
- if(outer.kind==='Half-sleeve shirt'&&inner.analysis?.sleeve==='long')return false;
+ if(baseKind(outer.kind)==='Shirt'&&sleeveOf(outer)==='Half sleeve'&&sleeveOf(inner)==='Full sleeve')return false;
  if(slot==='mid'&&patternStrength(inner)>.65&&patternStrength(outer)>.65)return false;
  if(outer.kind==='Overshirt'&&['Hoodie','Sweatshirt','Sweater'].includes(inner.kind)&&!['Relaxed','Oversized'].includes(outer.fit))return false;
  if(slot==='mid'&&!midTypes.has(baseKind(outer.kind))&&outer.kind!=='Blazer'||slot==='outer'&&!outerTypes.has(outer.kind))return false;
@@ -51,7 +51,7 @@ export function layerLabel(inner:Item,upper:Item):string{
  if(baseKind(upper.kind)==='Shirt'||upper.kind==='Overshirt')return 'Wear open over '+inner.name;
  if(upper.kind==='Cardigan')return 'Wear open or loosely buttoned';
  if(upper.kind==='Sweatshirt'&&cuffableShirt(inner))return 'Keep the sweatshirt untucked. Show the shirt collar neatly above the neckline and leave about 1–2 cm of the shirt cuffs visible; optionally fold each shirt cuff once over the sweatshirt cuff. Keep both wrists even and check for comfortable sleeve room.';
- if(upper.kind==='Sweater'||upper.kind==='Knit vest'||upper.kind==='Sweatshirt')return baseKind(inner.kind)==='Shirt'?((inner.kind==='Half-sleeve shirt'||inner.analysis?.sleeve==='short')?'Show the shirt collar':'Show collar and cuffs'):'Wear over the base layer';
+ if(upper.kind==='Sweater'||upper.kind==='Knit vest'||upper.kind==='Sweatshirt')return baseKind(inner.kind)==='Shirt'?((sleeveOf(inner)!=='Full sleeve')?'Show the shirt collar':'Show collar and cuffs'):'Wear over the base layer';
  if(upper.kind==='Blazer')return 'Wear over '+inner.name+'; check shoulder fit';
  if(upper.kind==='Trench coat')return 'Wear open in mild, dry weather to frame the inner layers. If belted, tie the belt neatly at the back when open; when closed, use a relaxed knot at the natural waist. Keep lapels flat and sleeves smooth; check that the hem and shoulders do not overwhelm your frame. Use the collar and fastening for wind or rain only if the fabric offers protection.';
  if(upper.kind==='Jacket'||upper.kind==='Coat')return 'Wear over the inner layer'+(upper.kind==='Coat'?'; close outdoors for warmth':'');
