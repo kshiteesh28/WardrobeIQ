@@ -25,8 +25,8 @@ export function baseWear(stack:LayerStack,bottom:Item,occasion:Occasion,temp:num
  else if(!cropped&&!relaxed&&tailored&&(shorter||highRise||polished.has(occasion)))tuck='Full tuck for a clean waistline; avoid excess fabric.';
  else if(!cropped&&!relaxed&&openLayer)tuck=shorter?'Full tuck beneath the open layer to define the waist.':'Leave untucked if the hem is short; keep it above the outer shirt hem.';
  else tuck=long?'Full tuck if the hem hangs below the hips; otherwise leave untucked.':'Leave untucked; the hem should finish around the upper-to-mid fly, not cover the entire fly.';
- const neck=collar?(dressy?' Keep the collar neat and button appropriately for the dress code.':' Leave the top button open; avoid an excessively deep neckline.'):'';
- const sleeve=shirt&&longSleeve(base)?(temp<12||dressy?' Keep sleeves down and cuffs fastened.':' If worn alone, roll sleeves neatly to just below the elbow for a relaxed look.'):'';
+ const neck=collar?(mid?.kind==='Sweatshirt'?' Keep the collar visible above the sweatshirt neckline, with the top shirt button open.':dressy?' Keep the collar neat and button appropriately for the dress code.':' Leave the top button open; avoid an excessively deep neckline.'):'';
+ const sleeve=shirt&&longSleeve(base)?(mid?.kind==='Sweatshirt'?' Keep shirt sleeves full-length; reveal the cuffs at the wrists instead of rolling to the elbow.':temp<12||dressy?' Keep sleeves down and cuffs fastened.':' If worn alone, roll sleeves neatly to just below the elbow for a relaxed look.'):'';
  return tuck+neck+sleeve;
 }
 export function bottomWear(bottom:Item,shoe:Item,temp:number){
