@@ -33,7 +33,7 @@ export const layeringModes=['Auto','Layered','Minimal layers'] as const;
 export type LayeringMode=typeof layeringModes[number];
 export interface OutfitPiece {id:string;role:'Base'|'Midlayer'|'Outer layer'|'Bottom'|'Shoes'|'Accessory'|'Thermal top'|'Thermal pants';wear?:string}
 export interface OutfitAlternative {fromId:string;toId:string;role:OutfitPiece['role'];wear?:string;score:number}
-export interface Outfit {alternatives?:OutfitAlternative[];pieces?:OutfitPiece[];breakdown?:Record<string,number>;ids:string[];score:number;style:string;occasion:Occasion;reasons:string[];missing:string[]}
+export interface Outfit {alternateLooks?:Outfit[];alternatives?:OutfitAlternative[];pieces?:OutfitPiece[];breakdown?:Record<string,number>;ids:string[];score:number;style:string;occasion:Occasion;reasons:string[];missing:string[]}
 export interface Wear {id:string;date:string;ids:string[];style:string;rating:number;occasion:Occasion;planned:boolean}
 export interface Inspiration {analysis?:VisualAnalysis;id:string;title:string;style:string;colors:Color[];notes:string;photo?:string;imagePath?:string}
 export interface Profile {height:number;proportions:boolean;city:string;dark:boolean;style:string;temperature:number}

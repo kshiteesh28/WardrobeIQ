@@ -1,19 +1,19 @@
 import {test,expect} from '@playwright/test';
-test('100 lookbook filters, searchable recipes, save, recreate and offline persistence',async({page,isMobile})=>{
+test('300 lookbook filters, searchable recipes, save, recreate and offline persistence',async({page,isMobile})=>{
  await page.goto('/');
  await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();
  const navigate=async()=>{if(isMobile)await page.getByRole('button',{name:'More',exact:true}).click();await page.locator('.sidebar').getByRole('button',{name:'Inspiration',exact:true}).click()};
  await navigate();const gallery=page.getByRole('region',{name:'Outfit lookbook'});
- await expect(gallery.getByRole('heading',{name:'100-look outfit library'})).toBeVisible();
+ await expect(gallery.getByRole('heading',{name:'300-look outfit library'})).toBeVisible();
  for(const c of ['Casual','Date','Party','Vacation','Winter']){
-  await gallery.getByRole('button',{name:c+' 20',exact:true}).click();
-  await expect(gallery.getByText('20 combinations · '+c,{exact:true})).toBeVisible();
+  await gallery.getByRole('button',{name:c+' 60',exact:true}).click();
+  await expect(gallery.getByText('60 combinations · '+c,{exact:true})).toBeVisible();
   await expect(gallery.locator('.recipe-card')).toHaveCount(12);
  }
  await gallery.getByRole('button',{name:'Next',exact:true}).click();
- await expect(gallery.locator('.recipe-card')).toHaveCount(8);
- await gallery.getByRole('button',{name:'All 100',exact:true}).click();
- await expect(gallery.getByText('100 combinations · All categories')).toBeVisible();
+ await expect(gallery.locator('.recipe-card')).toHaveCount(12);
+ await gallery.getByRole('button',{name:'All 300',exact:true}).click();
+ await expect(gallery.getByText('300 combinations · All categories')).toBeVisible();
  await gallery.getByRole('textbox',{name:'Search looks'}).fill('Camel over black');
  const card=gallery.locator('.recipe-card');
  await expect(card).toHaveCount(1);
