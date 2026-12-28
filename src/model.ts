@@ -9,7 +9,7 @@ export const palette:Record<Color,string> = {White:'#f9f8f4',Cream:'#e5d9bd',Bei
 const families:Record<typeof additionalColors[number],BaseColor>={Ivory:'Cream','Off-white':'White',Oatmeal:'Cream',Sand:'Beige',Khaki:'Olive',Taupe:'Beige',Camel:'Brown',Tan:'Brown',Caramel:'Brown',Chocolate:'Brown',Espresso:'Brown',Coffee:'Brown',Rust:'Orange',Terracotta:'Orange',Copper:'Orange',Mustard:'Yellow',Gold:'Yellow','Butter yellow':'Yellow',Burgundy:'Red',Maroon:'Red',Wine:'Red',Coral:'Pink',Salmon:'Pink','Dusty pink':'Pink',Blush:'Pink',Lavender:'Purple',Plum:'Purple',Lilac:'Purple','Sky blue':'Blue','Powder blue':'Blue','Denim blue':'Blue','Royal blue':'Blue',Teal:'Green',Turquoise:'Blue',Mint:'Green',Sage:'Olive',Moss:'Olive','Forest green':'Green',Emerald:'Green',Charcoal:'Grey',Slate:'Grey',Silver:'Grey',Stone:'Beige'};
 export const colorFamily=(color:Color):BaseColor=>families[color as keyof typeof families]||color as BaseColor;
 export const colorMatches=(a:Color,b:Color)=>a===b||colorFamily(a)===colorFamily(b);
-export const kinds:Record<Category,string[]> = {Top:['T-shirt','Shirt','Polo','Sweater','Hoodie','Tank','Other'],Bottom:['Jeans','Trousers','Chinos','Cargo pants','Shorts','Joggers','Other'],Shoes:['Sneakers','Loafers','Boots','Dress shoes','Sandals','Other'],Outerwear:['Jacket','Blazer','Coat','Cardigan','Other'],Accessory:['Belt','Watch','Scarf','Hat','Bag','Other'],Unclassified:['Other']};
+export const kinds:Record<Category,string[]> = {Top:['T-shirt','Oversized T-shirt','Shirt','Polo','Sweater','Hoodie','Other'],Bottom:['Jeans','Trousers','Chinos','Cargo pants','Shorts','Joggers','Other'],Shoes:['Sneakers','Loafers','Boots','Dress shoes','Sandals','Other'],Outerwear:['Jacket','Blazer','Coat','Cardigan','Other'],Accessory:['Belt','Watch','Scarf','Hat','Bag','Other'],Unclassified:['Other']};
 export const occasions=['Campus','Casual','Smart casual','Interview','Business','Date','Party','Formal','Travel','Outdoor','Gym'] as const;
 export type Occasion=typeof occasions[number];
 export const fits=['Slim','Regular','Relaxed','Oversized','Tailored'] as const;
@@ -32,3 +32,16 @@ export function initialState(seed=false):State {
 }
 export const colorOf=(item:Item)=>item.shade||palette[item.color];
 export const styleKey=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+
+// Preserve legacy garments while retiring unsupported labels; do not guess a new type.
+export function normalizeGarmentType(item:Item):Item{
+ if(item.category!=='Top')return item;
+ if(item.kind==='Tank')return {...item,kind:'Other'};
+ if(item.kind==='Oversized T-shirt'&&item.fit!=='Oversized')return {...item,fit:'Oversized'};
+ if(item.kind==='T-shirt'&&item.fit==='Oversized')return {...item,kind:'Oversized T-shirt'};
+ return item;
+}
+export function normalizeWardrobeTypes(state:State):State{
+ const items=state.items.map(normalizeGarmentType);
+ return items.some((item,i)=>item!==state.items[i])?{...state,items}:state;
+}
