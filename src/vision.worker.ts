@@ -10,7 +10,7 @@ if(env.backends.onnx.wasm){
 const model='Xenova/clip-vit-base-patch32';
 const types:[string,Category,string,number,number][]=[
  ['button-down collared shirt','Top','Shirt',2,3],['short sleeve T-shirt','Top','T-shirt',1,1],['polo shirt','Top','Polo',1,2],['knitted sweater or pullover','Top','Sweater',3,2],['hooded sweatshirt','Top','Hoodie',3,1],['sleeveless tank top','Top','Tank',1,0],
- ['denim jeans','Bottom','Jeans',2,1],['tailored dress trousers','Bottom','Trousers',2,3],['cotton chino pants','Bottom','Chinos',2,2],['shorts','Bottom','Shorts',1,1],['sweatpants or joggers','Bottom','Joggers',2,0],
+ ['denim jeans','Bottom','Jeans',2,1],['tailored dress trousers','Bottom','Trousers',2,3],['cotton chino pants','Bottom','Chinos',2,2],['cargo pants with large side utility pockets','Bottom','Cargo pants',2,1],['shorts','Bottom','Shorts',1,1],['sweatpants or joggers','Bottom','Joggers',2,0],
  ['sneakers or trainers','Shoes','Sneakers',1,1],['loafers','Shoes','Loafers',1,3],['boots','Shoes','Boots',3,2],['formal lace-up dress shoes','Shoes','Dress shoes',1,4],['sandals','Shoes','Sandals',0,1],
  ['casual jacket','Outerwear','Jacket',3,2],['suit blazer','Outerwear','Blazer',2,4],['winter coat or parka','Outerwear','Coat',4,3],['knitted cardigan','Outerwear','Cardigan',3,2],
  ['belt','Accessory','Belt',0,2],['wristwatch','Accessory','Watch',0,2],['scarf','Accessory','Scarf',2,2],['hat or cap','Accessory','Hat',1,1],['bag or backpack','Accessory','Bag',0,1],['non-clothing object or whole outfit with several garments','Unclassified','Other',0,0]
