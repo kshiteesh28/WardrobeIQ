@@ -1,7 +1,7 @@
-import {baseKind,colorFamily,type Item,type Outfit,type OutfitPiece,type OutfitAlternative} from './model.ts';
+import {baseKind,sleeveOf,colorFamily,type Item,type Outfit,type OutfitPiece,type OutfitAlternative} from './model.ts';
 const visibleRoles=['Base','Midlayer','Outer layer','Bottom'] as const;
 const rolePiece=(o:Outfit,role:OutfitPiece['role'])=>o.pieces?.find(p=>p.role===role);
-const fingerprint=(i?:Item)=>i?[baseKind(i.kind),colorFamily(i.color),i.pattern,i.fit].join('|'):'';
+const fingerprint=(i?:Item)=>i?[baseKind(i.kind),colorFamily(i.color),i.pattern,i.fit,baseKind(i.kind)==='Shirt'?sleeveOf(i):''].join('|'):'';
 /** Shoes, accessories and hidden thermals are finishing details, not distinct looks. */
 export function similarLook(a:Outfit,b:Outfit,items:Map<string,Item>){
  const af=visibleRoles.map(r=>fingerprint(items.get(rolePiece(a,r)?.id||'')));
@@ -13,7 +13,7 @@ export function similarLook(a:Outfit,b:Outfit,items:Map<string,Item>){
 export const baseIdentity=(o:Outfit,items:Map<string,Item>)=>{
  const id=rolePiece(o,'Base')?.id||o.ids.find(id=>items.get(id)?.category==='Top')||o.ids[0];
  const i=items.get(id);
- return i?[i.kind,i.color,i.pattern,i.fit].join('|'):id;
+ return i?[baseKind(i.kind),i.color,i.pattern,i.fit,baseKind(i.kind)==='Shirt'?sleeveOf(i):''].join('|'):id;
 };
 export const visibleIdentity=(o:Outfit)=>visibleRoles.map(r=>rolePiece(o,r)?.id||'').join('|');
 /** Group only independently evaluated one-for-one replacements; do not suggest untested combinations. */
