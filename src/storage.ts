@@ -1,7 +1,8 @@
 import {inspectPattern,type PatternEvidence} from './patternRecognition.ts';
 import {detectColors,type DetectedColor} from './photoColors.ts';
 import {createClient} from '@supabase/supabase-js';
-import {initialState,colors,normalizeWardrobeTypes,type State,type Color} from './model.ts';
+import {initialState,colors,normalizeWardrobeTypes,type State,type Color,type Item} from './model.ts';
+import {cutoutCurrent} from './cutoutCore.ts';
 export const supabase=createClient(import.meta.env.VITE_SUPABASE_URL||'https://bddmztoxtqkfdsljdykz.supabase.co',import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||'sb_publishable_OUT98ACOU6Tmvc8R8cKENA_fzVuY3Fe');
 export interface Snapshot {state:State;revision:number;dirty:boolean}
 const db=new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('wardrobeiq-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('profiles');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
@@ -30,7 +31,16 @@ async function uploadPhoto(uid:string,record:PhotoRecord,prefix:string){if(!reco
  const {error}=await bucket().upload(path,blob,{upsert:true,contentType:blob.type,cacheControl:'3600'});if(error)throw error;return path
 }
 async function hydrate(uid:string,state:State,local:State){async function one<T extends PhotoRecord>(record:T,old:T[]):Promise<T>{if(!record.imagePath?.startsWith(uid+'/'))return {...record,photo:undefined};const cached=old.find(i=>i.imagePath===record.imagePath)?.photo;if(cached)return {...record,photo:cached};const {data,error}=await bucket().download(record.imagePath);if(error||!data)return record;return {...record,photo:await dataUrl(data)}}
- return {...state,items:await Promise.all(state.items.map(i=>one(i,local.items))),inspiration:await Promise.all(state.inspiration.map(i=>one(i,local.inspiration)))}
+ async function garment(item:Item):Promise<Item>{
+  const hydrated=await one(item,local.items),cutout=hydrated.cutout;
+  if(!cutout)return hydrated;
+  if(!cutoutCurrent(hydrated)||cutout.sourcePath!==hydrated.imagePath)return {...hydrated,cutout:undefined};
+  if(cutout.status!=='ready'||!cutout.imagePath)return hydrated;
+  const cached=local.items.find(i=>i.id===item.id&&i.cutout?.imagePath===cutout.imagePath)?.cutout?.photo;
+  if(cached)return {...hydrated,cutout:{...cutout,photo:cached}};
+  try{return {...hydrated,cutout:{...cutout,photo:await downloadStoredPhoto(uid,cutout.imagePath)}}}catch{return hydrated}
+ }
+ return {...state,items:await Promise.all(state.items.map(garment)),inspiration:await Promise.all(state.inspiration.map(i=>one(i,local.inspiration)))}
 }
 export async function pullCloud(uid:string,local:State):Promise<Snapshot|null>{
  const {data,error}=await supabase.from('wardrobe_state').select('payload,revision').eq('user_id',uid).maybeSingle();if(error)throw error;if(!data)return null;
@@ -40,8 +50,14 @@ export async function pullCloud(uid:string,local:State):Promise<Snapshot|null>{
 }
 export class Conflict extends Error {constructor(){super('Another device changed this wardrobe. Choose which version to keep.');this.name='Conflict'}}
 export async function pushCloud(uid:string,snap:Snapshot):Promise<Snapshot>{
- const state=normalizeWardrobeTypes(snap.state);const items=await Promise.all(state.items.map(async i=>({...i,imagePath:await uploadPhoto(uid,i,'garments')})));const inspiration=await Promise.all(state.inspiration.map(async i=>({...i,imagePath:await uploadPhoto(uid,i,'inspiration')})));
- const updated={...state,items,inspiration};const payload={...updated,items:items.map(({photo,...i})=>i),inspiration:inspiration.map(({photo,...i})=>i)};
+ const state=normalizeWardrobeTypes(snap.state);const items=await Promise.all(state.items.map(async i=>{
+  const imagePath=await uploadPhoto(uid,i,'garments');
+  const cutout=cutoutCurrent(i)?i.cutout:undefined;
+  if(!cutout)return {...i,imagePath,cutout:undefined};
+  const cutoutPath=cutout.status==='ready'?await uploadPhoto(uid,{id:i.id,photo:cutout.photo,imagePath:cutout.imagePath},'cutouts'):undefined;
+  return {...i,imagePath,cutout:{...cutout,sourcePath:imagePath,imagePath:cutoutPath}};
+ }));const inspiration=await Promise.all(state.inspiration.map(async i=>({...i,imagePath:await uploadPhoto(uid,i,'inspiration')})));
+ const updated={...state,items,inspiration};const payload={...updated,items:items.map(({photo,cutout,...i})=>({...i,cutout:cutout?{version:cutout.version,status:cutout.status,issues:cutout.issues,sourcePath:cutout.sourcePath,imagePath:cutout.imagePath}:undefined})),inspiration:inspiration.map(({photo,...i})=>i)};
  const next=snap.revision+1;
  const response=snap.revision===0?await supabase.from('wardrobe_state').insert({user_id:uid,payload,revision:next}).select('revision').maybeSingle():await supabase.from('wardrobe_state').update({payload,revision:next,updated_at:new Date().toISOString()}).eq('user_id',uid).eq('revision',snap.revision).select('revision').maybeSingle();
  if(response.error?.code==='23505'||(!response.error&&!response.data))throw new Conflict();if(response.error)throw response.error;
@@ -50,7 +66,7 @@ export async function pushCloud(uid:string,snap:Snapshot):Promise<Snapshot>{
 export function validState(data:unknown):data is State{
  if(!data||typeof data!=='object')return false;const s=data as State;return Array.isArray(s.items)&&s.items.every(i=>i&&typeof i.id==='string'&&typeof i.name==='string'&&typeof i.category==='string'&&colors.includes(i.color)&&typeof i.warmth==='number'&&typeof i.formal==='number')&&Array.isArray(s.wear)&&s.wear.every(w=>w&&Array.isArray(w.ids)&&typeof w.date==='string')&&Array.isArray(s.inspiration)&&s.inspiration.every(i=>i&&Array.isArray(i.colors))&&Array.isArray(s.saved)&&!!s.profile&&typeof s.profile.height==='number'&&typeof s.profile.city==='string'&&typeof s.profile.temperature==='number'&&!!s.feedback&&typeof s.feedback==='object';
 }
-export function exportBackup(state:State){const portable={...state,items:state.items.map(({imagePath,...i})=>i),inspiration:state.inspiration.map(({imagePath,...i})=>i)};const url=URL.createObjectURL(new Blob([JSON.stringify({format:'wardrobeiq-v1',state:portable},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='WardrobeIQ-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+export function exportBackup(state:State){const portable={...state,items:state.items.map(({imagePath,cutout,...i})=>({...i,cutout:cutout?{version:cutout.version,status:cutout.status,issues:cutout.issues,photo:cutout.photo}:undefined})),inspiration:state.inspiration.map(({imagePath,...i})=>i)};const url=URL.createObjectURL(new Blob([JSON.stringify({format:'wardrobeiq-v1',state:portable},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='WardrobeIQ-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 export async function readBackup(file:File){const obj=JSON.parse(await file.text());if(obj.format!=='wardrobeiq-v1'||!validState(obj.state))throw Error('Invalid WardrobeIQ backup.');return normalizeWardrobeTypes(obj.state as State)}
 
 export async function readPatternEvidence(photo:string):Promise<PatternEvidence>{

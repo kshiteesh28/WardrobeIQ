@@ -1,3 +1,4 @@
+import type {GarmentCutout} from './cutoutCore.ts';
 export const categories = ['Top','Bottom','Shoes','Outerwear','Accessory','Unclassified'] as const;
 export type Category = typeof categories[number];
 export const baseColors = ['White','Cream','Beige','Grey','Black','Navy','Blue','Brown','Olive','Green','Red','Pink','Purple','Yellow','Orange'] as const;
@@ -38,13 +39,13 @@ export interface VisualAnalysis {
  traits?:Partial<Record<VisualTrait,number>>;
  neckline?:string; sleeve?:string; collar?:string; cut?:string; length?:string; rise?:string; texture?:string; weight?:string; details?:string; patternScale?:string; patternIntensity?:number;
 }
-export interface Item {sleeveLength?:SleeveLength;dressCode?:DressCode;dressCodeSource?:'auto'|'manual';analysis?:VisualAnalysis;detectedColors?:{color:Color;hex:string;share:number}[];recognition?:'vision'|'color-only';recognitionNote?:string;id:string;name:string;category:Category;kind:string;color:Color;shade?:string;fit:Fit;fabric:string;pattern:string;warmth:number;formal:number;favorite:boolean;available:boolean;price:number;notes:string;photo?:string;imagePath?:string;created:string}
+export interface Item {cutout?:GarmentCutout;sleeveLength?:SleeveLength;dressCode?:DressCode;dressCodeSource?:'auto'|'manual';analysis?:VisualAnalysis;detectedColors?:{color:Color;hex:string;share:number}[];recognition?:'vision'|'color-only';recognitionNote?:string;id:string;name:string;category:Category;kind:string;color:Color;shade?:string;fit:Fit;fabric:string;pattern:string;warmth:number;formal:number;favorite:boolean;available:boolean;price:number;notes:string;photo?:string;imagePath?:string;created:string}
 export const layeringModes=['Auto','Layered','Minimal layers'] as const;
 export type LayeringMode=typeof layeringModes[number];
 export interface OutfitPiece {id:string;role:'Base'|'Midlayer'|'Outer layer'|'Bottom'|'Shoes'|'Accessory'|'Thermal top'|'Thermal pants';wear?:string}
 export interface OutfitAlternative {fromId:string;toId:string;role:OutfitPiece['role'];wear?:string;score:number}
 export interface Outfit {alternateLooks?:Outfit[];alternatives?:OutfitAlternative[];pieces?:OutfitPiece[];breakdown?:Record<string,number>;ids:string[];score:number;style:string;occasion:Occasion;reasons:string[];missing:string[]}
-export interface Wear {id:string;date:string;ids:string[];style:string;rating:number;occasion:Occasion;planned:boolean}
+export interface Wear {pieces?:OutfitPiece[];id:string;date:string;ids:string[];style:string;rating:number;occasion:Occasion;planned:boolean}
 export interface Inspiration {analysis?:VisualAnalysis;id:string;title:string;style:string;colors:Color[];notes:string;photo?:string;imagePath?:string}
 export interface Profile {height:number;proportions:boolean;city:string;dark:boolean;style:string;temperature:number}
 export interface State {taste?:Record<string,number>;items:Item[];wear:Wear[];inspiration:Inspiration[];profile:Profile;feedback:Record<string,number>;saved:Outfit[]}

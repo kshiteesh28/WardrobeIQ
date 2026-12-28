@@ -71,3 +71,31 @@
 .trip-chips button{white-space:normal;min-height:36px}
 .related-look{border-top:1px solid var(--line,#deded8);padding:.5rem 0}
 .outfit-grid>div>.outfit-card{height:100%}
+
+/* Editorial outfit board: one composed visual, with readable role-specific wear notes. */
+.outfit-grid{grid-template-columns:minmax(0,1fr)}
+.outfit-card{container-type:inline-size}
+.outfit-presentation{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start;margin:12px 0 18px}
+.outfit-board{margin:0;min-width:0;background:#eee9df;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.outfit-board canvas{display:block;width:100%;max-width:440px;height:auto;object-fit:contain}
+.outfit-board figcaption{font-size:11px;color:#6d6455;padding:7px 12px;text-align:center}
+.outfit-instructions{min-width:0}
+.outfit-instructions h4{font-size:15px;font-weight:650;margin:4px 0 10px}
+.outfit-instructions ul{list-style:none;display:flex;flex-direction:column;gap:10px;margin:0;padding:0}
+.outfit-instructions li{display:flex;flex-direction:column;gap:3px;padding:0 0 9px;border-bottom:1px solid var(--line)}
+.outfit-instructions li>span{font-size:10px;text-transform:uppercase;color:var(--olive);letter-spacing:.06em;font-weight:700}
+.outfit-instructions li strong{font-size:13px}
+.outfit-instructions li p,.thermal-note p{font-size:12px;line-height:1.55;color:var(--muted);margin:0}
+.thermal-note{margin:12px 0;padding:11px;border-radius:7px;background:var(--panel);font-size:12px}
+@container (min-width:500px){.outfit-presentation{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}}
+@media(min-width:1050px){.outfit-presentation{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.outfit-grid{grid-template-columns:minmax(0,1fr)}}
+.cutout-settings{display:flex;flex-direction:column;gap:12px}
+.cutout-settings .section-head{margin:0}
+.cutout-settings p{font-size:13px}
+.photo-review-list{display:flex;flex-direction:column;gap:9px}
+.photo-review-list article{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);border-radius:7px}
+.photo-review-list article .garment-visual{width:68px;flex-shrink:0}
+.photo-review-list article>div:nth-child(2){flex:1;min-width:0}
+.photo-review-list article p{font-size:12px;color:var(--muted);margin:4px 0}
+.photo-review-label{color:#a66a34!important}
+@media(max-width:530px){.photo-review-list article{flex-wrap:wrap}.photo-review-list article>div:nth-child(2){flex:1 1 60%}.photo-review-list article button{margin-left:auto}.outfit-board canvas{max-width:100%}}
