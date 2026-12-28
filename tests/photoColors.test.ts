@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {detectColors} from '../src/photoColors.ts';
+import {colors,palette,colorFamily,colorMatches,newItem} from '../src/model.ts';
+import {pairScore} from '../src/scoring.ts';
+const make=(fn:(x:number,y:number)=>string)=>{const pixels=new Uint8ClampedArray(20*20*4);for(let y=0;y<20;y++)for(let x=0;x<20;x++){const h=fn(x,y);pixels.set([1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).concat(255),(y*20+x)*4)}return pixels};
+test('expanded shades preserve broad styling matches',()=>{assert.equal(colors.length,58);assert.equal(colorFamily('Espresso'),'Brown');assert.ok(colorMatches('Sage','Olive'));assert.equal(pairScore({...newItem(),color:'Espresso'},{...newItem(),color:'Cream'}),pairScore({...newItem(),color:'Brown'},{...newItem(),color:'Cream'}))});
+test('photo colors retain print accents and remove background',()=>{const data=make((x,y)=>x<4||x>=16||y<4||y>=16?'#ffffff':x<12?palette.Olive:palette.Burgundy);const detected=detectColors(data,20,20);assert.equal(detected[0].color,'Olive');assert.equal(detected[1].color,'Burgundy');assert.equal(detected.some(x=>x.color==='White'),false)});
+test('solid garment color and exact swatch survive',()=>{const detected=detectColors(make(()=>palette['Sky blue']),20,20);assert.deepEqual(detected,[{color:'Sky blue',hex:palette['Sky blue'],share:100}])});
+test('pattern clashes score below solid pieces',()=>{const a={...newItem(),pattern:'Graphic'},b={...newItem(),pattern:'Paisley'};assert.ok(pairScore(a,b)<pairScore(a,{...b,pattern:'Solid'}))});
