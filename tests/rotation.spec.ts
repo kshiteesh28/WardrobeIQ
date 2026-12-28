@@ -13,10 +13,10 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  await page.reload();await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();
  await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Stylist',exact:true}).click();
  const cards=page.locator('.outfit-card');await expect(cards.nth(1)).toBeVisible();
- const first=await cards.first().locator('.outfit-pieces').innerText(), second=await cards.nth(1).locator('.outfit-pieces').innerText();
+ const first=await cards.first().locator('.outfit-instructions').innerText(), second=await cards.nth(1).locator('.outfit-instructions').innerText();
  await cards.first().getByRole('button',{name:'Next option'}).click();
- await expect(cards.first().locator('.outfit-pieces')).not.toHaveText(first);
- await expect(cards.nth(1).locator('.outfit-pieces')).toHaveText(second);
+ await expect(cards.first().locator('.outfit-instructions')).not.toHaveText(first);
+ await expect(cards.nth(1).locator('.outfit-instructions')).toHaveText(second);
  if(isMobile)await page.getByRole('button',{name:'More',exact:true}).click();
  await page.locator('.sidebar').getByRole('button',{name:'Packing',exact:true}).click();
  for(const label of ['Party','Smart casual','Cafe / coffee','Restaurant / dinner']){
