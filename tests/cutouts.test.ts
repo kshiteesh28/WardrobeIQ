@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {boardLayout,boardPieces,cutoutCurrent,cutoutImage,cutoutVersion,inspectCutout,needsCutout,photoReview,preserveForegroundColors} from '../src/cutoutCore.ts';
+import {boardLayout,boardPieces,cutoutCurrent,cutoutImage,cutoutVersion,inspectCutout,needsCutout,photoReview,preserveForegroundColors,refineMatte,confirmedClothingCleanup,retainAuditedCutout} from '../src/cutoutCore.ts';
 import {newItem,type Item,type OutfitPiece} from '../src/model.ts';
 function mask(width:number,height:number,x0:number,y0:number,x1:number,y1:number){
  const data=new Uint8ClampedArray(width*height*4);for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)data[(y*width+x)*4+3]=255;return data;
@@ -45,11 +45,65 @@ test('dark footwear keeps original RGB and fully opaque foreground despite trans
  assert.deepEqual([...corrected],[12,20,28,255,26,19,14,255,42,32,23,255,235,235,235,0]);
  assert.equal(source[3],255);assert.equal(matte[3],145);
 });
-test('version 1 footwear is automatically rebuilt but other previously valid clothing remains cached',()=>{
+test('legacy footwear is automatically rebuilt while existing clothing remains visible during selective audit',()=>{
  const previous={version:1,status:'ready' as const,issues:[],photo:'old-cutout',sourcePath:'user/garments/a'};
  const shoe:Item={...newItem('Shoes'),photo:'original',imagePath:'user/garments/a',cutout:previous};
  assert.equal(cutoutImage(shoe),undefined);assert.equal(needsCutout(shoe),true);
- assert.equal(needsCutout({...shoe,category:'Top'}),false);
+ assert.equal(needsCutout({...shoe,category:'Top'}),true);assert.equal(cutoutImage({...shoe,category:'Top'}),'old-cutout');
+ assert.equal(cutoutCurrent(shoe),true);
  const fixed={...shoe,cutout:{...previous,version:cutoutVersion,photo:'fixed'}};
  assert.equal(needsCutout(fixed),false);assert.equal(cutoutImage(fixed),'fixed');
+});
+
+function fixture(w:number,h:number){
+ const source=new Uint8ClampedArray(w*h*4),first=new Uint8ClampedArray(w*h*4),second=new Uint8ClampedArray(w*h*4);
+ function paint(x0:number,y0:number,x1:number,y1:number,color:number,alpha1:number,alpha2:number){
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=(y*w+x)*4;source.set([color,color,color,255],i);first[i+3]=alpha1;second[i+3]=alpha2}
+ }
+ paint(0,0,w,h,235,0,0);
+ return {source,first,second,paint};
+}
+test('shoe recovery restores soles, keeps both shoes, original colors and the real gap',()=>{
+ const w=100,h=100,{source,first,second,paint}=fixture(w,h);
+ paint(12,25,43,53,25,220,230);paint(57,25,88,53,35,215,245);
+ // original model strips the sole and most of one toe, second confirms it.
+ paint(12,53,43,62,22,70,205);paint(57,53,88,62,30,82,185);
+ paint(15,23,28,25,20,80,90);
+ const result=refineMatte(source,first,second,w,h,true);
+ const px=(x:number,y:number)=>result.matte[(y*w+x)*4+3];
+ assert.equal(px(22,58),255);assert.equal(px(70,60),255);assert.equal(px(50,45),0);
+ assert.equal(px(21,23),255);assert.ok(result.added>500);
+ const corrected=preserveForegroundColors(source,result.matte,w,h);
+ assert.deepEqual([...corrected.slice((58*w+22)*4,(58*w+22)*4+4)],[22,22,22,255]);
+});
+test('clothing audit removes only substantial disputed background, keeps clean garments unchanged',()=>{
+ const w=100,h=100,{source,first,second,paint}=fixture(w,h);
+ paint(20,15,80,85,50,245,240);
+ const good=refineMatte(source,first,second,w,h,false);
+ assert.equal(good.removed,0);assert.equal(confirmedClothingCleanup(good),false);
+ // a connected blob of floor with uncertain first prediction and strong second rejection
+ paint(80,45,87,65,235,175,15);
+ // a real light garment motif must survive even if it matches the floor
+ paint(40,40,55,52,235,240,230);
+ const repaired=refineMatte(source,first,second,w,h,false);
+ assert.equal(repaired.removed,140);assert.equal(repaired.removedBackground,140);
+ assert.equal(confirmedClothingCleanup(repaired),true);
+ assert.equal(repaired.matte[(45*w+45)*4+3],255);
+ assert.equal(repaired.matte[(55*w+85)*4+3],0);
+});
+test('large ambiguous garment changes are not accepted as selective cleanup',()=>{
+ const w=100,h=100,{source,first,second,paint}=fixture(w,h);
+ paint(20,20,80,80,50,240,240);paint(80,20,99,80,235,160,20);
+ const result=refineMatte(source,first,second,w,h,false);
+ assert.ok(result.removed/result.baseline>.2);assert.equal(confirmedClothingCleanup(result),false);
+});
+
+test('clean older shirts and coats keep previous PNG and cloud object, uncertain ones are only flagged',()=>{
+ const old={version:2,status:'ready' as const,issues:[],photo:'original-perfect-PNG',imagePath:'user/cutouts/coat.png',sourcePath:'user/garments/coat.webp'};
+ const kept=retainAuditedCutout(old,false);
+ assert.equal(kept.photo,old.photo);assert.equal(kept.imagePath,old.imagePath);assert.equal(kept.sourcePath,old.sourcePath);assert.deepEqual(kept.issues,[]);
+ assert.equal(kept.version,cutoutVersion);
+ const uncertain=retainAuditedCutout(old,true);
+ assert.equal(uncertain.photo,old.photo);assert.ok(uncertain.issues.includes('Cutout needs visual review'));
+ assert.equal(needsCutout({...newItem('Outerwear'),photo:'original',imagePath:old.sourcePath,cutout:kept}),false);
 });
