@@ -28,3 +28,34 @@
 .curated-info .button-row{margin-top:2px}
 @media(max-width:850px){.curated-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:490px){.curated-grid{gap:10px}.curated-info{padding:10px;gap:7px}.curated-info h3{font-size:17px}.curated-info p{font-size:11px}.curated-info .button-row{gap:5px}.curated-info .btn{padding:6px 8px;font-size:11px}.curated-heading{align-items:flex-start}.curated-heading .btn{white-space:normal;text-align:center}}
+
+/* Searchable, category-based outfit formulas */
+.lookbook-section{display:flex;flex-direction:column;gap:15px}
+.lookbook-toolbar{display:flex;flex-direction:column;gap:12px}
+.lookbook-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.lookbook-tabs button{border:1px solid var(--line);background:var(--surface);font-size:13px;padding:8px 12px;border-radius:6px}
+.lookbook-tabs button.selected{background:var(--primary);color:var(--bg);border-color:var(--primary)}
+.lookbook-tabs button span{opacity:.7;font-size:11px;margin-left:5px}
+.lookbook-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.lookbook-tools .search{flex:1;max-width:430px}
+.lookbook-tools .search input{width:100%}
+.lookbook-sort{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.lookbook-sort select{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:9px;max-width:100%}
+.recipe-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.recipe-card{padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.recipe-header{display:flex;flex-direction:column;gap:5px}
+.recipe-header h3{font-family:var(--serif);font-size:23px;line-height:1.2;font-weight:500}
+.recipe-availability{font-size:11px;color:var(--olive);font-weight:600}
+.recipe-pieces{display:flex;flex-direction:column;gap:7px}
+.recipe-piece{display:flex;align-items:center;gap:9px;min-height:54px;border:1px solid var(--line);border-radius:7px;padding:7px;background:var(--bg)}
+.recipe-color{width:35px;height:39px;border-radius:5px;flex:none;border:1px solid #9996}
+.recipe-piece>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.recipe-piece small{font-size:10px;color:var(--muted)}
+.recipe-piece strong{font-size:12px;font-weight:600;line-height:1.35}
+.recipe-status{font-size:10px;color:var(--muted);flex:none}
+.recipe-owned,.recipe-status.owned{color:var(--olive)!important}
+.recipe-tip{font-size:12px;color:var(--muted);flex:1}
+.lookbook-pagination{display:flex;justify-content:center;align-items:center;gap:12px;font-size:12px;color:var(--muted)}
+.recipe-target{display:flex;flex-direction:column;gap:12px}
+@media(max-width:1100px){.recipe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:570px){.recipe-grid{grid-template-columns:1fr}.lookbook-tabs button{padding:8px 10px}.lookbook-tools .search{max-width:none;flex-basis:100%}.recipe-card{padding:14px}}
