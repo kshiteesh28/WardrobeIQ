@@ -2,7 +2,7 @@ import {isThermalTop,isThermalPants,baseKind,baseColors, colorFamily,colorMatche
 import {colorHarmony,patternHarmony,patternStrength,textureHarmony,silhouette,contextScore,visualStyle,visualPair,preference,itemTaste,mean,fashionScore,referenceSimilarity} from './fashion.ts';
 import {styles,resolveStyle} from './styles.ts';
 import {weatherEligibleItem} from './climate.ts';
-import {distinctLooks,similarLook} from './diversity.ts';
+import {baseIdentity,distinctLooks,similarLook,visibleIdentity} from './diversity.ts';
 import {buildLayerStacks,canLayer,layerQuality,layerReason,outfitPieces} from './layering.ts';
 import {pieceMatch,recipeMatch,type Recipe} from './lookbook.ts';
 type Native={_color_score:(a:number,b:number)=>number;_pair_score:(...a:number[])=>number;_outfit_score:(...a:number[])=>number;_packing_priority:(...a:number[])=>number;_fashion_score?:(...a:number[])=>number};
@@ -80,19 +80,42 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
  }
  const sorted=result.sort((a,b)=>b.score-a.score||a.ids.join().localeCompare(b.ids.join()));
  if(raw)return sorted.slice(0,limit);
- return distinctLooks(sorted,state.items,limit,layering==='Auto'&&!recipe&&limit>=3&&limit<=12&&temp>=12);
+ return distinctLooks(sorted,state.items,limit,layering==='Auto'&&!recipe&&limit>=3&&temp>=12);
 }
 export function graph(items:Item[]){return items.map(item=>{const matches=items.filter(i=>i.id!==item.id&&!isThermalTop(item)&&!isThermalPants(item)&&!isThermalTop(i)&&!isThermalPants(i)&&(i.category!==item.category||canLayer(item,i,'Casual',18,'mid')||canLayer(i,item,'Casual',18,'mid'))).map(i=>({item:i,score:pairScore(item,i)})).sort((a,b)=>b.score-a.score);return {item,matches,strong:matches.filter(m=>m.score>=80).length}}).sort((a,b)=>b.strong-a.strong)}
-export function packing(state:State,days:number,occasion:Occasion,style:string,temp:number,max:number){
- const pool=generate(state,occasion,style,temp,250,undefined,undefined,undefined,'Auto',true).filter(o=>o.score>=55&&!o.missing.length),chosen:Outfit[]=[],bag=new Set<string>();
+export function packing(state:State,days:number,occasion:Occasion|Occasion[],style:string,temp:number,max:number){
+ const selected=[...new Set(Array.isArray(occasion)?occasion:[occasion])];
  const index=new Map(state.items.map(i=>[i.id,i]));
- while(chosen.length<days){const available=pool.filter(o=>!chosen.some(p=>similarLook(o,p,index))&&new Set([...bag,...o.ids]).size<=max);if(!available.length)break;
- available.sort((a,b)=>{const value=(o:Outfit)=>{const n=o.ids.filter(i=>!bag.has(i)).length;return native?native._packing_priority(1,n,o.score):1000/Math.max(1,n)+o.score};return value(b)-value(a)});const next=available[0];chosen.push(next);next.ids.forEach(i=>bag.add(i))}
- return {outfits:chosen,items:state.items.filter(i=>bag.has(i.id))};
+ const pools=new Map(selected.map(o=>[o,generate(state,o,style,temp,450,undefined,undefined,undefined,'Auto',true).filter(x=>x.score>=55&&!x.missing.length&&x.ids.length<=max&&(!['Smart casual','Dinner date','Business','Formal','Interview'].includes(o)||!x.ids.some(id=>['Shorts','Joggers','Cargo pants'].includes(index.get(id)?.kind||''))))]));
+ type Plan={outfits:Outfit[];bag:Set<string>;value:number};
+ const extend=(plan:Plan,o:Outfit):Plan=>({outfits:[...plan.outfits,o],bag:new Set([...plan.bag,...o.ids]),value:plan.value+o.score});
+ const fits=(plan:Plan,o:Outfit)=>new Set([...plan.bag,...o.ids]).size<=max&&!plan.outfits.some(p=>visibleIdentity(p)===visibleIdentity(o)||(p.occasion===o.occasion&&(baseIdentity(p,index)===baseIdentity(o,index)||similarLook(p,o,index))));
+ const priority=(a:Plan,b:Plan)=>b.outfits.length-a.outfits.length||a.bag.size-b.bag.size||b.value-a.value;
+ // Bounded search reserves capacity for every occasion rather than filling travel days first.
+ let beam:Plan[]=[{outfits:[],bag:new Set(),value:0}];
+ for(const o of [...selected].sort((a,b)=>pools.get(a)!.length-pools.get(b)!.length)){
+  const expanded=beam.flatMap(plan=>[plan,...pools.get(o)!.filter(x=>fits(plan,x)).map(x=>extend(plan,x))]).sort(priority);
+  const seen=new Set<string>();beam=[];
+  for(const plan of expanded){const key=[...plan.bag].sort().join('|')+';'+plan.outfits.map(x=>x.occasion).sort().join('|');if(seen.has(key))continue;seen.add(key);beam.push(plan);if(beam.length===24)break}
+ }
+ let plan=beam[0];
+ const target=Math.max(days,selected.length);
+ const all=[...pools.values()].flat();
+ while(plan.outfits.length<target){
+  const options=all.filter(x=>fits(plan,x)).map(x=>extend(plan,x)).sort(priority);
+  if(!options.length)break;plan=options[0];
+ }
+ const packedItems=state.items.filter(i=>plan.bag.has(i.id));
+ const available=all.filter(x=>x.ids.every(id=>plan.bag.has(id)));
+ // Per-occasion complete alternatives contain only garments already in the capsule.
+ const recommendations=selected.flatMap(o=>distinctLooks(available.filter(x=>x.occasion===o),packedItems,60));
+ const outfits=plan.outfits.map(o=>distinctLooks([o,...available.filter(x=>x.occasion===o.occasion)],packedItems,1)[0]);
+ const keys=new Set(outfits.map(o=>o.occasion+'|'+o.ids.join('|')));
+ return {outfits,items:packedItems,pool:[...outfits,...recommendations.filter(o=>!keys.has(o.occasion+'|'+o.ids.join('|'))&&!outfits.some(x=>visibleIdentity(x)===visibleIdentity(o)||(x.occasion===o.occasion&&(baseIdentity(x,index)===baseIdentity(o,index)||similarLook(x,o,index)))))],covered:selected.filter(o=>outfits.some(x=>x.occasion===o)),target};
 }
 export function purchase(state:State,item:Item,occasion:Occasion,style:string,temp:number){
  const before=generate(state,occasion,style,temp,3000,undefined,undefined,undefined,'Auto',true).filter(o=>o.score>=70&&!o.missing.length);const after=generate({...state,items:[...state.items,item]},occasion,style,temp,3000,item.id,undefined,undefined,'Auto',true).filter(o=>o.score>=70&&!o.missing.length);
  const matches=graph([...state.items,item]).find(v=>v.item.id===item.id)?.strong||0;
  const similar=state.items.filter(i=>i.category===item.category&&i.kind===item.kind&&i.color===item.color).length;
- return {before:before.length,newCount:after.length,matches,similar,outfits:distinctLooks(after,[...state.items,item],3)};
+ return {before:before.length,newCount:after.length,matches,similar,outfits:distinctLooks(after,[...state.items,item],60)};
 }
