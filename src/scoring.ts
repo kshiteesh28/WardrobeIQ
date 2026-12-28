@@ -17,9 +17,9 @@ export function colorScore(a:number,b:number){return native?native._color_score(
 export function pairScore(a:Item,b:Item){return clamp(Math.round(.60*colorHarmony(a,b)+.25*patternHarmony(a,b)+.15*textureHarmony(a,b)-4*Math.abs(formalityScore(a)-formalityScore(b))))}
 export const targetFormal:Record<Occasion,number>={Campus:1,Casual:1,'Smart casual':3,Interview:4,Business:3,Date:3,'Coffee date':2,'Dinner date':3,Party:3,Nightclub:2,Formal:4,Travel:1,Outdoor:1,Gym:0};
 export function rankScore(c:number,f:number,t:number,w:number,temp:number,s:number,p:number,fresh:number,proportion:number){if(native)return native._outfit_score(c,f,t,w,temp,s,p,fresh,proportion);const target=temp<0?10:temp<8?8:temp<15?6:temp<23?4:2;return clamp(Math.round(.3*c+.2*Math.max(0,100-22*Math.abs(f-t))+.2*Math.max(0,100-16*Math.abs(w-target))+.12*s+.08*p+.05*fresh+.05*proportion))}
-export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration,layering:LayeringMode='Auto',raw=false):Outfit[]{
+export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration,layering:LayeringMode='Auto',raw=false,indoorFootwear=false):Outfit[]{
  const style=styles.find(s=>s.name===resolveStyle(styleName,occasion,temp))||styles[1];
- const candidates=state.items.filter(i=>i.available&&weatherEligibleItem(i,temp));
+ const candidates=state.items.filter(i=>i.available&&weatherEligibleItem(i,temp,indoorFootwear));
  const thermal=(predicate:(i:Item)=>boolean)=>state.items.filter(i=>i.available&&predicate(i)&&(temp<5||temp<15&&i.id===required)).sort((a,b)=>Number(b.id===required)*100+b.warmth-Number(a.id===required)*100-a.warmth)[0];
  const thermalTop=thermal(isThermalTop),thermalPants=thermal(isThermalPants);
  const relevanceFor=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(baseKind(i.kind)))*3+itemTaste(state,i)*2-Math.abs(formalityScore(i)-targetFormal[occasion]);
@@ -69,13 +69,15 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
   const missing:string[]=[];
   
   
+  const indoorOnly=indoorFootwear&&temp<=-10&&shoe.kind!=='Boots';
+  if(indoorOnly)missing.push('Insulated winter footwear for outdoor wear');
   if(wantsLayer&&!layer&&!needOuter)missing.push('Reference outerwear');
   if((occasion==='Formal'||occasion==='Interview')&&form<=35)missing.push('Dress-code appropriate pieces');
   const reasons=[palette>=85?'Harmonious palette':'Contrasting palette',pattern>=87?'Balanced patterns':'Statement patterns',proportion>=85?'Balanced silhouette':'Relaxed proportions',visual>=75?'Strong '+style.name.toLowerCase()+' match':'Alternative aesthetic'];
   if(mid||layer){reasons.push(layerReason(stack));if(mid&&layer)reasons.push('Three coordinated upper layers');if(needOuter&&layer)reasons.push('Includes a weather layer')}
   if(wearable.length)reasons.push('Coordinated accessories');
   if(thermalTop||thermalPants)reasons.push('Uses your hidden thermal base layers for insulation');
-  if(temp<5)reasons.push('Cold-weather coverage checked (estimated warmth)','Check warm socks, gloves and a hat before going outdoors');
+  if(temp<5)reasons.push(indoorOnly?'Indoor styling only — outdoor footwear not verified':'Cold-weather coverage checked (estimated warmth)','Check warm socks, gloves and a hat before going outdoors');
   if(recipe){const match=recipeMatch(core,recipe);score=Math.round(.55*score+.45*match);reasons.push('Outfit formula match: '+match+'%')}
   else if(reference){const match=referenceSimilarity(core,reference);score=Math.round(.7*score+.3*match);reasons.push('Reference match: '+Math.round(match)+'%')}
   if(layer?.kind==='Trench coat'){score+=trenchFit(mid||top,bottom,shoe,layer,occasion);reasons.push('Trench styling: balanced proportions and clean full-length bottoms');}
