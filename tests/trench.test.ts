@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,kinds,newItem,normalizeGarmentType,normalizeWardrobeTypes,type Item} from '../src/model.ts';
 import {generate} from '../src/scoring.ts';
-import {weatherEligibleStack} from '../src/climate.ts';
+import {weatherEligibleStack,winterShell,weatherEligibleItem,estimateTrenchWarmth} from '../src/climate.ts';
 import {canLayer,buildLayerStacks} from '../src/layering.ts';
 import {recipes,recipeCoverage} from '../src/lookbook.ts';
 const garment=(category:Item['category'],kind:string,attrs:Partial<Item>={}):Item=>({...newItem(category),kind,name:kind,...attrs});
@@ -53,4 +53,32 @@ test('12 charcoal trench formulas match and recreate using actual trench rather 
  const outfits=generate(state,recipe.occasion,recipe.style,18,12,undefined,recipe);
  assert.ok(outfits.length&&outfits.every(o=>o.ids.includes(trench.id)));
  assert.deepEqual(generate({...state,items:state.items.filter(i=>i.id!==trench.id)},recipe.occasion,recipe.style,18,12,undefined,recipe),[]);
+});
+
+
+test('insulated trench receives the same cold-weather eligibility as a winter coat',()=>{
+ const warm={...trench,warmth:4};
+ const thermal=garment('Top','Thermal top',{warmth:3});
+ const thermalPants=garment('Bottom','Thermal pants',{warmth:3});
+ const boots=garment('Shoes','Boots',{warmth:3,color:'Black'});
+ const winter={...state,items:state.items.map(i=>i.id===trench.id?warm:i).concat(thermal,thermalPants,boots)};
+ for(const temp of [-1,-10,-18]){
+  assert.equal(winterShell(warm,temp),true);assert.equal(weatherEligibleItem(warm,temp),true);
+  const outfits=generate(winter,'Smart casual','Winter layering',temp,12,warm.id);
+  assert.ok(outfits.length,'No outfits at '+temp);
+  assert.ok(outfits.every(o=>o.ids.includes(warm.id)&&o.ids.includes(thermal.id)&&o.ids.includes(thermalPants.id)&&o.pieces?.find(p=>p.id===warm.id)?.wear?.includes('Fasten the coat outdoors')));
+  if(temp<=-10)assert.ok(outfits.every(o=>o.ids.includes(boots.id)));
+ }
+ assert.equal(winterShell({...warm,warmth:3},-10),false);
+ assert.equal(weatherEligibleItem(warm,23),false);
+ assert.equal(estimateTrenchWarmth('bulky','Wool'),3);
+ assert.equal(estimateTrenchWarmth('light','Wool'),2);
+});
+test('without winter boots, indoor-only trench styling never passes the outdoor gate',()=>{
+ const warm={...trench,warmth:4},thermal=garment('Top','Thermal top',{warmth:3});
+ const withoutBoots={...state,items:state.items.map(i=>i.id===trench.id?warm:i).concat(thermal)};
+ assert.deepEqual(generate(withoutBoots,'Smart casual','Winter layering',-12,12,warm.id),[]);
+ const looks=generate(withoutBoots,'Smart casual','Winter layering',-12,12,warm.id,undefined,undefined,'Auto',false,true);
+ assert.ok(looks.length);
+ assert.ok(looks.every(o=>o.ids.includes(warm.id)&&o.missing.includes('Insulated winter footwear for outdoor wear')&&o.reasons.some(r=>r.includes('Indoor styling only'))&&!o.ids.includes(shorts.id)));
 });
