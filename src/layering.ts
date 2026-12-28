@@ -1,4 +1,4 @@
-import type {Item,LayeringMode,Occasion,OutfitPiece} from './model.ts';
+import {baseKind,type Item,type LayeringMode,type Occasion,type OutfitPiece} from './model.ts';
 import {colorHarmony,patternHarmony,patternStrength} from './fashion.ts';
 export interface LayerStack {base:Item;mid?:Item;outer?:Item}
 const tees=new Set(['T-shirt','Oversized T-shirt','Thermal top']);
@@ -8,24 +8,24 @@ const dressy=new Set<Occasion>(['Formal','Interview','Business']);
 export const canBeBase=(i:Item)=>i.category==='Top'||i.kind==='Overshirt'&&i.category==='Outerwear';
 const isBulk=(i:Item)=>i.fit==='Oversized'||i.analysis?.weight==='bulky'||i.kind==='Hoodie';
 const snug=(i:Item)=>i.fit==='Slim'||i.fit==='Tailored'||i.analysis?.cut==='fitted';
-const isLight=(i:Item)=>i.analysis?.weight==='light'||i.analysis?.weight!=='bulky'&&i.warmth<=2&&['Shirt','Overshirt','Knit vest'].includes(i.kind);
+const isLight=(i:Item)=>i.analysis?.weight==='light'||i.analysis?.weight!=='bulky'&&i.warmth<=2&&['Shirt','Overshirt','Knit vest'].includes(baseKind(i.kind));
 // These are conservative style/fit heuristics, not measurements of actual room in a garment.
 export function canLayer(inner:Item,outer:Item,occasion:Occasion,temp:number,slot:'mid'|'outer'){
  if(inner.id===outer.id||!inner.available||!outer.available)return false;
- if(slot==='mid'&&!midTypes.has(outer.kind)||slot==='outer'&&!outerTypes.has(outer.kind))return false;
- if(isBulk(inner)&&(snug(outer)||outer.kind==='Knit vest'||outer.kind==='Blazer'||outer.kind==='Shirt'&&outer.fit!=='Relaxed'&&outer.fit!=='Oversized'))return false;
+ if(slot==='mid'&&!midTypes.has(baseKind(outer.kind))||slot==='outer'&&!outerTypes.has(outer.kind))return false;
+ if(isBulk(inner)&&(snug(outer)||outer.kind==='Knit vest'||outer.kind==='Blazer'||baseKind(outer.kind)==='Shirt'&&outer.fit!=='Relaxed'&&outer.fit!=='Oversized'))return false;
  if(inner.kind==='Hoodie'&&outer.kind!=='Jacket'&&outer.kind!=='Coat'&&!(outer.kind==='Overshirt'&&outer.fit==='Relaxed'))return false;
  if(temp>=28&&!isLight(outer))return false;
  if(temp>=23&&outer.kind==='Coat')return false;
  if(occasion==='Gym'&&!['Sweatshirt','Hoodie','Jacket'].includes(outer.kind))return false;
  if(dressy.has(occasion)&&['Hoodie','Sweatshirt'].includes(outer.kind))return false;
- switch(outer.kind){
+ switch(baseKind(outer.kind)){
   case 'Shirt':return tees.has(inner.kind)&&!dressy.has(occasion); // open button-down over tee
-  case 'Overshirt':return tees.has(inner.kind)||['Polo','Shirt','Sweater','Turtleneck','Sweatshirt','Hoodie'].includes(inner.kind)&&!isBulk(inner)||inner.kind==='Hoodie'&&outer.fit==='Relaxed';
-  case 'Sweater':case 'Knit vest':return tees.has(inner.kind)||inner.kind==='Shirt'||inner.kind==='Polo';
-  case 'Sweatshirt':return tees.has(inner.kind)||inner.kind==='Shirt'&&!dressy.has(occasion);
+  case 'Overshirt':return tees.has(inner.kind)||['Polo','Shirt','Sweater','Turtleneck','Sweatshirt','Hoodie'].includes(baseKind(inner.kind))&&!isBulk(inner)||inner.kind==='Hoodie'&&outer.fit==='Relaxed';
+  case 'Sweater':case 'Knit vest':return tees.has(inner.kind)||baseKind(inner.kind)==='Shirt'||inner.kind==='Polo';
+  case 'Sweatshirt':return tees.has(inner.kind)||baseKind(inner.kind)==='Shirt'&&!dressy.has(occasion);
   case 'Hoodie':return tees.has(inner.kind);
-  case 'Cardigan':return tees.has(inner.kind)||['Shirt','Polo','Turtleneck','Sweater'].includes(inner.kind)&&!isBulk(inner);
+  case 'Cardigan':return tees.has(inner.kind)||['Shirt','Polo','Turtleneck','Sweater'].includes(baseKind(inner.kind))&&!isBulk(inner);
   case 'Blazer':return !isBulk(inner)&&!['Sweatshirt','Hoodie','Overshirt'].includes(inner.kind);
   case 'Jacket':case 'Coat':return true;
   default:return false;
@@ -36,9 +36,9 @@ export function layerQuality(inner:Item,outer:Item){
  return .55*color+.45*pattern+(patternStrength(outer)>.35&&inner.pattern==='Solid'?7:0)-(isBulk(inner)&&isBulk(outer)?12:0);
 }
 export function layerLabel(inner:Item,upper:Item):string{
- if(upper.kind==='Shirt'||upper.kind==='Overshirt')return 'Wear open over '+inner.name;
+ if(baseKind(upper.kind)==='Shirt'||upper.kind==='Overshirt')return 'Wear open over '+inner.name;
  if(upper.kind==='Cardigan')return 'Wear open or loosely buttoned';
- if(upper.kind==='Sweater'||upper.kind==='Knit vest'||upper.kind==='Sweatshirt')return inner.kind==='Shirt'?'Show collar and cuffs':'Wear over the base layer';
+ if(upper.kind==='Sweater'||upper.kind==='Knit vest'||upper.kind==='Sweatshirt')return baseKind(inner.kind)==='Shirt'?(inner.kind==='Half-sleeve shirt'?'Show the shirt collar':'Show collar and cuffs'):'Wear over the base layer';
  if(upper.kind==='Blazer')return 'Wear over '+inner.name+'; check shoulder fit';
  if(upper.kind==='Jacket'||upper.kind==='Coat')return 'Wear over the inner layer'+(upper.kind==='Coat'?'; close outdoors for warmth':'');
  return 'Wear over the base layer';
@@ -50,7 +50,7 @@ export function outfitPieces(stack:LayerStack,bottom:Item,shoe:Item,accessories:
  ...(outer?[{id:outer.id,role:'Outer layer' as const,wear:layerLabel(mid||base,outer)}]:[]),
  {id:bottom.id,role:'Bottom'},{id:shoe.id,role:'Shoes'},...accessories.map(i=>({id:i.id,role:'Accessory' as const}))];
 }
-export function layerReason(s:LayerStack){const upper=s.mid||s.outer;if(!upper)return '';if(upper.kind==='Shirt'||upper.kind==='Overshirt')return 'Open shirt over a base layer';if(upper.kind==='Knit vest')return 'Knit vest over base';if(upper.kind==='Cardigan')return 'Open knit layering';if(upper.kind==='Sweater'||upper.kind==='Sweatshirt')return s.base.kind==='Shirt'?'Collared shirt under a knit':'Base and pullover';return s.mid&&s.outer?'Three coordinated upper layers':'Intentional outer layer'}
+export function layerReason(s:LayerStack){const upper=s.mid||s.outer;if(!upper)return '';if(baseKind(upper.kind)==='Shirt'||upper.kind==='Overshirt')return 'Open shirt over a base layer';if(upper.kind==='Knit vest')return 'Knit vest over base';if(upper.kind==='Cardigan')return 'Open knit layering';if(upper.kind==='Sweater'||upper.kind==='Sweatshirt')return baseKind(s.base.kind)==='Shirt'?'Collared shirt under a knit':'Base and pullover';return s.mid&&s.outer?'Three coordinated upper layers':'Intentional outer layer'}
 /**
  * Bounded role-aware enumeration: rank distinct stacks before the bottom/shoe
  * Cartesian product. A garment can act as a base or upper layer, never both.
@@ -58,7 +58,7 @@ export function layerReason(s:LayerStack){const upper=s.mid||s.outer;if(!upper)r
 export function buildLayerStacks(tops:Item[],outerwear:Item[],occasion:Occasion,temp:number,mode:LayeringMode,required?:string,recipeOuter=false,recipeSelected=false):LayerStack[]{
  const needOuter=temp<12,needJacket=temp<5;
  const bases=[...tops,...outerwear.filter(i=>i.kind==='Overshirt')].filter(canBeBase);
- const pool=[...tops,...outerwear],midPool=pool.filter(i=>midTypes.has(i.kind));
+ const pool=[...tops,...outerwear],midPool=pool.filter(i=>midTypes.has(baseKind(i.kind)));
  const shells=outerwear.filter(i=>outerTypes.has(i.kind));
  const choices:LayerStack[]=[];
  const wantFashion=mode==='Layered'||mode==='Auto'&&(!recipeSelected||needJacket);
