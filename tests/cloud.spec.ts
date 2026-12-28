@@ -40,7 +40,7 @@ test('analyze downloads a cloud-only photo even when initial hydration failed',a
  const item={id:'cloud-only',name:'White shirt',category:'Top',kind:'Shirt',color:'White',pattern:'Solid',fabric:'Cotton',fit:'Regular',warmth:2,formal:2,available:true,favorite:false,price:0,notes:'Keep original',created:stamp,recognition:'vision',imagePath:photoPath};
  let row:any={user_id:uid,revision:1,payload:{items:[item],wear:[],inspiration:[],profile:{height:165,proportions:true,city:'Champaign, IL',dark:false,style:'Smart casual',temperature:18},feedback:{},saved:[]}};
  let downloads=0,uploads=0;
- await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{analysis:{version:2,texture:"smooth",traits:{minimal:1}}}})'}));
+ await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{analysis:{version:2,shirtSleeveChecked:true,texture:"smooth",traits:{minimal:1}}}})'}));
  await page.route(base+'/**',async r=>{
   const req=r.request(),url=new URL(req.url()),method=req.method();
   const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'*'};
