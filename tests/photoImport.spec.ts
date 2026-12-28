@@ -1,5 +1,9 @@
 import {test,expect} from '@playwright/test';
 test.use({serviceWorkers:'block'});
+async function openSettings(page:import('@playwright/test').Page,isMobile:boolean){
+ if(isMobile)await page.locator('.mobile-nav').getByRole('button',{name:'More',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Settings',exact:true}).click();
+}
 const image={name:'printed-shirt.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="white"/><rect x="40" y="40" width="120" height="120" fill="#77764a"/><rect x="112" y="40" width="48" height="120" fill="#722e40"/></svg>')};
 test('capture automatically saves a recognized patterned garment and its photo',async({page,isMobile})=>{
  await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{category:"Top",kind:"Shirt",pattern:"Graphic",fabric:"Cotton",warmth:2,formal:2,recognition:"vision"}})'}));
@@ -42,7 +46,8 @@ test('plain shirt is saved without Graphic tag even if the worker incorrectly pr
  await expect(page.getByText('Olive graphic shirt',{exact:true})).toHaveCount(0);
 });
 
-test('recheck previously mislabelled plain shirt without changing its photo or other data',async({page,isMobile})=>{
+test('saved photo analysis rechecks previously mislabelled shirts without a separate control',async({page,isMobile})=>{
+ await page.route('**/assets/vision.worker-*.js',r=>r.fulfill({contentType:'text/javascript',body:'self.onmessage=()=>self.postMessage({result:{analysis:{version:2,shirtSleeveChecked:true,sleeve:"long",texture:"smooth"}}})'}));
  await page.goto('/');await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
  await page.evaluate(async()=>{
   const photo=document.createElement('canvas');photo.width=96;photo.height=96;const ctx=photo.getContext('2d')!;ctx.fillStyle='#fff';ctx.fillRect(0,0,96,96);ctx.fillStyle='#77764a';ctx.fillRect(19,19,58,58);
@@ -55,7 +60,14 @@ test('recheck previously mislabelled plain shirt without changing its photo or o
  await page.reload();await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
  await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
  const originalPhoto=await page.getByAltText('Olive graphic shirt',{exact:true}).getAttribute('src');
- await page.getByRole('button',{name:'Recheck graphic shirts'}).click();
+ await expect(page.getByText('Recheck shirts previously identified as graphic.')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Recheck graphic shirts'})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Saved photo analysis'})).toHaveCount(0);
+ await openSettings(page,isMobile);
+ await expect(page.getByRole('button',{name:'Recheck graphic shirts'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Analyze saved photos',exact:true}).click();
+ await expect(page.getByText(/1 stored photo analyzed/)).toBeVisible();
+ await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
  await expect(page.getByAltText('Olive shirt',{exact:true})).toHaveAttribute('src',originalPhoto!);
  await expect(page.getByAltText('Olive graphic shirt',{exact:true})).toHaveCount(0);
  const card=page.locator('.item-card').filter({hasText:'Olive shirt'});
@@ -89,18 +101,25 @@ test('stored photo analysis enriches corrections and persists without reupload',
  await page.reload();await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
  await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
  const original=await page.getByAltText('White shirt',{exact:true}).getAttribute('src');
- await page.getByRole('button',{name:'Analyze saved photos'}).click();
+ await expect(page.getByRole('button',{name:/^(Reanalyze|Analyze) saved photos$/})).toHaveCount(0);
+ await openSettings(page,isMobile);
+ await page.getByRole('button',{name:'Analyze saved photos',exact:true}).click();
  await expect(page.getByText(/1 stored photo analyzed/)).toBeVisible();
+ await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
  await expect(page.getByAltText('White shirt',{exact:true})).toHaveAttribute('src',original!);
  await expect(page.getByText('collared · smooth')).toBeVisible();
- await expect(page.getByText('Full-sleeve shirt · White',{exact:true})).toBeVisible();
+ await expect(page.getByText('Shirt · White',{exact:true})).toBeVisible();
+ await expect(page.getByText('Full sleeve · Formal',{exact:true})).toBeVisible();
  await page.reload();await page.getByRole('heading',{name:'Your style, refined.'}).waitFor();
  await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
  await expect(page.getByText('collared · smooth')).toBeVisible();
- await expect(page.getByText('Full-sleeve shirt · White',{exact:true})).toBeVisible();
+ await expect(page.getByText('Shirt · White',{exact:true})).toBeVisible();
+ await expect(page.getByText('Full sleeve · Formal',{exact:true})).toBeVisible();
+ await openSettings(page,isMobile);
  await expect(page.getByRole('button',{name:'Reanalyze saved photos',exact:true})).toBeEnabled();
  await page.getByRole('button',{name:'Reanalyze saved photos',exact:true}).click();
  await expect(page.getByText(/1 stored photo analyzed/)).toBeVisible();
  await expect(page.getByRole('button',{name:'Reanalyze saved photos',exact:true})).toBeEnabled();
+ await (isMobile?page.locator('.mobile-nav'):page.locator('.sidebar')).getByRole('button',{name:'Wardrobe',exact:true}).click();
  await expect(page.getByAltText('White shirt',{exact:true})).toHaveAttribute('src',original!);
 });
