@@ -1,4 +1,4 @@
-import {baseKind,type Item,type Occasion} from './model.ts';
+import {baseKind,hasShirtCollar,type Item,type Occasion} from './model.ts';
 import type {LayerStack} from './layering.ts';
 
 const formal=new Set<Occasion>(['Formal','Interview','Business']);
@@ -7,7 +7,7 @@ const longSleeve=(i:Item)=>i.kind==='Full-sleeve shirt'||i.analysis?.sleeve==='l
 export function baseWear(stack:LayerStack,bottom:Item,occasion:Occasion,temp:number,height:number,proportions=true){
  const {base,mid,outer}=stack;
  const shirt=baseKind(base.kind)==='Shirt'||base.kind==='Overshirt';
- const collar=shirt||base.kind==='Polo';
+ const collar=hasShirtCollar(base)||base.kind==='Overshirt'||base.kind==='Polo';
  const dressy=formal.has(occasion);
  const tailored=['Trousers','Chinos'].includes(bottom.kind);
  const relaxed=base.fit==='Oversized'||base.fit==='Relaxed'||base.analysis?.cut==='boxy';
