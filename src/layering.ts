@@ -1,5 +1,7 @@
 import {baseKind,type Item,type LayeringMode,type Occasion,type OutfitPiece} from './model.ts';
 import {colorHarmony,patternHarmony,patternStrength} from './fashion.ts';
+import {baseWear,bottomWear,shoeWear,accessoryWear} from './wearGuide.ts';
+import {weatherEligibleStack} from './climate.ts';
 export interface LayerStack {base:Item;mid?:Item;outer?:Item}
 const tees=new Set(['T-shirt','Oversized T-shirt','Thermal top']);
 const midTypes=new Set(['Shirt','Sweater','Sweatshirt','Knit vest','Hoodie','Cardigan','Overshirt']);
@@ -43,12 +45,12 @@ export function layerLabel(inner:Item,upper:Item):string{
  if(upper.kind==='Jacket'||upper.kind==='Coat')return 'Wear over the inner layer'+(upper.kind==='Coat'?'; close outdoors for warmth':'');
  return 'Wear over the base layer';
 }
-export function outfitPieces(stack:LayerStack,bottom:Item,shoe:Item,accessories:Item[]):OutfitPiece[]{
+export function outfitPieces(stack:LayerStack,bottom:Item,shoe:Item,accessories:Item[],occasion:Occasion,temp:number,height:number,proportions:boolean):OutfitPiece[]{
  const {base,mid,outer}=stack;
- return [{id:base.id,role:'Base',wear:base.kind==='Overshirt'?'Button up as a shirt':base.kind==='Thermal top'?'Wear as a base layer':undefined},
+ return [{id:base.id,role:'Base',wear:baseWear(stack,bottom,occasion,temp,height,proportions)},
  ...(mid?[{id:mid.id,role:'Midlayer' as const,wear:layerLabel(base,mid)}]:[]),
- ...(outer?[{id:outer.id,role:'Outer layer' as const,wear:layerLabel(mid||base,outer)}]:[]),
- {id:bottom.id,role:'Bottom'},{id:shoe.id,role:'Shoes'},...accessories.map(i=>({id:i.id,role:'Accessory' as const}))];
+ ...(outer?[{id:outer.id,role:'Outer layer' as const,wear:temp<12?layerLabel(mid||base,outer)+'; fasten outdoors for warmth':layerLabel(mid||base,outer)}]:[]),
+ {id:bottom.id,role:'Bottom',wear:bottomWear(bottom,shoe,temp)},{id:shoe.id,role:'Shoes',wear:shoeWear(shoe,temp)},...accessories.map(i=>({id:i.id,role:'Accessory' as const,wear:accessoryWear(i,shoe,temp)}))];
 }
 export function layerReason(s:LayerStack){const upper=s.mid||s.outer;if(!upper)return '';if(baseKind(upper.kind)==='Shirt'||upper.kind==='Overshirt')return 'Open shirt over a base layer';if(upper.kind==='Knit vest')return 'Knit vest over base';if(upper.kind==='Cardigan')return 'Open knit layering';if(upper.kind==='Sweater'||upper.kind==='Sweatshirt')return baseKind(s.base.kind)==='Shirt'?'Collared shirt under a knit':'Base and pullover';return s.mid&&s.outer?'Three coordinated upper layers':'Intentional outer layer'}
 /**
@@ -59,10 +61,10 @@ export function buildLayerStacks(tops:Item[],outerwear:Item[],occasion:Occasion,
  const needOuter=temp<12,needJacket=temp<5;
  const bases=[...tops,...outerwear.filter(i=>i.kind==='Overshirt')].filter(canBeBase);
  const pool=[...tops,...outerwear],midPool=pool.filter(i=>midTypes.has(baseKind(i.kind)));
- const shells=outerwear.filter(i=>outerTypes.has(i.kind));
+ const shells=outerwear.filter(i=>outerTypes.has(i.kind)&&(temp>=5||['Coat','Jacket'].includes(i.kind)&&i.warmth>=(temp<=-10?4:3)));
  const choices:LayerStack[]=[];
- const wantFashion=mode==='Layered'||mode==='Auto'&&(!recipeSelected||needJacket);
- const rank=(base:Item,items:Item[],count:number)=>items.sort((a,b)=>Number(b.id===required)*200+layerQuality(base,b)-Number(a.id===required)*200-layerQuality(base,a)).slice(0,count);
+ const wantFashion=needJacket||mode==='Layered'||mode==='Auto'&&!recipeSelected;
+ const rank=(base:Item,items:Item[],count:number)=>items.sort((a,b)=>Number(b.id===required)*200+layerQuality(base,b)+(needJacket?12*b.warmth:0)-Number(a.id===required)*200-layerQuality(base,a)-(needJacket?12*a.warmth:0)).slice(0,count);
  for(const base of bases){
   if(!needOuter&&!recipeOuter&&mode!=='Layered'&&base.kind!=='Thermal top')choices.push({base});
   const mids=wantFashion?rank(base,midPool.filter(i=>canLayer(base,i,occasion,temp,'mid')),3):[];
@@ -92,7 +94,7 @@ export function buildLayerStacks(tops:Item[],outerwear:Item[],occasion:Occasion,
  }
  const quality=(s:LayerStack)=>{const upper=s.outer||s.mid;return 80+(s.mid?layerQuality(s.base,s.mid)-80:0)+(s.outer?layerQuality(s.mid||s.base,s.outer)-80:0)+(upper&&needOuter?8:0)+(needJacket&&s.mid&&s.outer?10:0)};
  // Keep single/double/triple options separately, and protect the explicitly selected garment.
- const all=[...dedup.values()];const contains=(s:LayerStack)=>[s.base,s.mid,s.outer].some(i=>i?.id===required);
+ const all=[...dedup.values()].filter(s=>weatherEligibleStack(s,temp));const contains=(s:LayerStack)=>[s.base,s.mid,s.outer].some(i=>i?.id===required);
  const sorted=all.sort((a,b)=>Number(contains(b))*200+quality(b)-Number(contains(a))*200-quality(a));
  const groups=[sorted.filter(s=>!s.mid&&!s.outer).slice(0,18),sorted.filter(s=>!!s.mid!==!!s.outer).slice(0,36),sorted.filter(s=>s.mid&&s.outer).slice(0,24)];
  const included=groups.flat();if(required){for(const s of sorted.filter(contains).slice(0,24))if(!included.includes(s))included.push(s)}
