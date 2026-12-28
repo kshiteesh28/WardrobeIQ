@@ -15,7 +15,7 @@ test('combined outfit board, automatic cutout and photo recapture checklist',asy
  if(isMobile)await page.locator('.mobile-nav').getByRole('button',{name:'More',exact:true}).click();
  await page.locator('.sidebar').getByRole('button',{name:'Settings',exact:true}).click();
  await expect(page.getByText('1 of 1 garment photos have reusable cutouts.')).toBeVisible();
- await expect(page.getByRole('heading',{name:'Photos worth recapturing (1)'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Photos to review (1)'})).toBeVisible();
  await expect(page.getByText(/Low resolution — Use the camera/)).toBeVisible();
  await expect(page.getByRole('button',{name:'Replace photo'})).toBeVisible();
  await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Stylist',exact:true}).click();
@@ -23,4 +23,14 @@ test('combined outfit board, automatic cutout and photo recapture checklist',asy
  await expect(card.getByRole('img',{name:'Outfit board: Olive shirt, Black jeans, White sneakers'})).toBeVisible();
  await expect(card.locator('canvas')).toHaveCount(1);await expect(card.getByText('Tuck in',{exact:true})).toBeVisible();
  await expect(card.locator('.garment-visual')).toHaveCount(0);
+ // Rejecting an uncertain cutout keeps its source photo and garment available.
+ if(isMobile)await page.locator('.mobile-nav').getByRole('button',{name:'More',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Settings',exact:true}).click();
+ await expect(page.getByAltText('Olive shirt separated cutout')).toBeVisible();
+ await page.getByRole('button',{name:'Use original',exact:true}).click();
+ await expect(page.getByText('0 of 1 garment photos have reusable cutouts.')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Use original',exact:true})).toHaveCount(0);
+ await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Stylist',exact:true}).click();
+ await expect(card.getByRole('img',{name:'Outfit board: Olive shirt, Black jeans, White sneakers'})).toBeVisible();
+ await expect(card.getByText(/Original photos shown/)).toBeVisible();
 });
