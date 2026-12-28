@@ -1,4 +1,4 @@
-import {baseColors, colorFamily,colorMatches, fits,type Item,type State,type Outfit,type Occasion,type Inspiration,type LayeringMode} from './model.ts';
+import {baseKind,baseColors, colorFamily,colorMatches, fits,type Item,type State,type Outfit,type Occasion,type Inspiration,type LayeringMode} from './model.ts';
 import {colorHarmony,patternHarmony,patternStrength,textureHarmony,silhouette,contextScore,visualStyle,visualPair,preference,itemTaste,mean,fashionScore,referenceSimilarity} from './fashion.ts';
 import {styles} from './styles.ts';
 import {buildLayerStacks,canLayer,layerQuality,layerReason,outfitPieces} from './layering.ts';
@@ -17,7 +17,7 @@ export function rankScore(c:number,f:number,t:number,w:number,temp:number,s:numb
 export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration,layering:LayeringMode='Auto'):Outfit[]{
  const style=styles.find(s=>s.name===styleName)||styles[1];
  const candidates=state.items.filter(i=>i.available);
- const relevanceFor=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(i.kind))*3+itemTaste(state,i)*2-Math.abs(i.formal-targetFormal[occasion]);
+ const relevanceFor=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(baseKind(i.kind)))*3+itemTaste(state,i)*2-Math.abs(i.formal-targetFormal[occasion]);
  const relevanceCache=new Map(candidates.map(i=>[i.id,relevanceFor(i)]));const relevance=(i:Item)=>relevanceCache.get(i.id)||0;
  const by=(c:string,max:number)=>candidates.filter(i=>i.category===c).sort((a,b)=>relevance(b)-relevance(a)).slice(0,max);
  const tops=by('Top',18),bottoms=by('Bottom',18),shoes=by('Shoes',12),outer=by('Outerwear',9),accessories=by('Accessory',18);
@@ -47,7 +47,7 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
   const warmth=core.reduce((n,i)=>n+(i.category==='Shoes'?0:i.warmth),0);
   const target=temp<0?10:temp<8?8:temp<15?6:temp<23?4:2;
   const climate=clamp(100-14*Math.abs(warmth-target));
-  const styleMatch=mean(core.map(i=>(style.colors.some(c=>colorMatches(c,i.color))?55:15)+(style.kinds.includes(i.kind)?45:15)));
+  const styleMatch=mean(core.map(i=>(style.colors.some(c=>colorMatches(c,i.color))?55:15)+(style.kinds.includes(baseKind(i.kind))?45:15)));
   const layerFit=mean([...(mid?[layerQuality(top,mid)]:[]),...(layer?[layerQuality(mid||top,layer)]:[])],styleMatch);
   const visual=clamp(.48*styleMatch+.20*mean(core.map(i=>visualStyle(i,style)))+.22*mean(visualPairs)+.10*layerFit);
   const personal=preference(state,pieces,style.name);
