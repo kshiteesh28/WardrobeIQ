@@ -1,3 +1,4 @@
+import {trenchRecipes} from "./trenchLookbook.ts";
 import {expandedRecipes} from "./expandedLookbook.ts";
 import {colorMatches,matchesKind} from "./model.ts";
 import type {Category,Color,Inspiration,Item,Occasion} from './model.ts';
@@ -126,7 +127,7 @@ const originalRecipes:Recipe[]=lookCategories.flatMap(category=>options[category
  const pieces=[p('Top',top),p('Bottom',bottom),p('Shoes',shoe),...(outer?[p('Outerwear',outer)]:[])];
  return {id:'recipe-'+category.toLowerCase()+'-'+String(i+1).padStart(2,'0'),title,style,category,occasion:occasionFor[category],pieces,colors:[...new Set(pieces.map(x=>x.color))],notes:pieces.map(x=>x.label).join(' · '),tip:tip||tipFor[category]};
 }));
-export const recipes:Recipe[]=[...originalRecipes,...expandedRecipes];
+export const recipes:Recipe[]=[...originalRecipes,...expandedRecipes,...trenchRecipes];
 export const findRecipe=(id:string)=>recipes.find(x=>x.id===id);
 export function pieceMatch(item:Item,piece:LookPiece){
  if(item.category!==piece.category || !item.available)return 0;
