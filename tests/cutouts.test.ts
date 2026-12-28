@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {boardLayout,boardPieces,cutoutCurrent,cutoutImage,cutoutVersion,inspectCutout,needsCutout,photoReview} from '../src/cutoutCore.ts';
+import {boardLayout,boardPieces,cutoutCurrent,cutoutImage,cutoutVersion,inspectCutout,needsCutout,photoReview,preserveForegroundColors} from '../src/cutoutCore.ts';
 import {newItem,type Item,type OutfitPiece} from '../src/model.ts';
 function mask(width:number,height:number,x0:number,y0:number,x1:number,y1:number){
  const data=new Uint8ClampedArray(width*height*4);for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)data[(y*width+x)*4+3]=255;return data;
@@ -31,4 +31,25 @@ test('outfit board layers outerwear behind base, includes shoes and accessories,
  assert.equal(pieces.length,6);const layout=boardLayout(pieces);
  assert.deepEqual(layout.slots.map(p=>p.item.id),['coat','mid','base','pants','shoes','watch']);
  for(const p of layout.slots){assert.ok(p.x>=0&&p.y>=0&&p.x+p.width<=layout.width&&p.y+p.height<=layout.height)}
+});
+
+
+test('dark footwear keeps original RGB and fully opaque foreground despite translucent model mask',()=>{
+ const source=new Uint8ClampedArray([
+  12,20,28,255, 26,19,14,255, 42,32,23,255, 235,235,235,255,
+ ]);
+ const matte=new Uint8ClampedArray([
+  180,180,180,145, 210,210,210,177, 200,200,200,255, 1,1,1,0,
+ ]);
+ const corrected=preserveForegroundColors(source,matte,4,1);
+ assert.deepEqual([...corrected],[12,20,28,255,26,19,14,255,42,32,23,255,235,235,235,0]);
+ assert.equal(source[3],255);assert.equal(matte[3],145);
+});
+test('version 1 footwear is automatically rebuilt but other previously valid clothing remains cached',()=>{
+ const previous={version:1,status:'ready' as const,issues:[],photo:'old-cutout',sourcePath:'user/garments/a'};
+ const shoe:Item={...newItem('Shoes'),photo:'original',imagePath:'user/garments/a',cutout:previous};
+ assert.equal(cutoutImage(shoe),undefined);assert.equal(needsCutout(shoe),true);
+ assert.equal(needsCutout({...shoe,category:'Top'}),false);
+ const fixed={...shoe,cutout:{...previous,version:cutoutVersion,photo:'fixed'}};
+ assert.equal(needsCutout(fixed),false);assert.equal(cutoutImage(fixed),'fixed');
 });

@@ -1,8 +1,10 @@
 import {isThermalPants,isThermalTop,type Item,type OutfitPiece} from './model.ts';
-export const cutoutVersion=1;
+export const cutoutVersion=2;
 export type CutoutIssue='Low resolution'|'Garment too small in frame'|'Garment touches photo edge'|'Background difficult to separate';
 export interface GarmentCutout {version:number;status:'ready'|'review';issues:CutoutIssue[];photo?:string;imagePath?:string;sourcePath?:string}
-export const cutoutCurrent=(item:Item)=>item.cutout?.version===cutoutVersion&&(!item.cutout.sourcePath||item.cutout.sourcePath===item.imagePath);
+// Version 2 fixes washed-out footwear. Retain other existing cutouts to avoid a costly
+// full-wardrobe rescan; all newly generated or replaced photos use version 2.
+export const cutoutCurrent=(item:Item)=>!!item.cutout&&(item.cutout.version===cutoutVersion||item.cutout.version===1&&item.category!=='Shoes')&&(!item.cutout.sourcePath||item.cutout.sourcePath===item.imagePath);
 export const needsCutout=(item:Item)=>!!(item.photo||item.imagePath)&&(!cutoutCurrent(item)||item.cutout?.status==='ready'&&!item.cutout.photo);
 export const cutoutImage=(item:Item)=>cutoutCurrent(item)&&item.cutout?.status==='ready'?item.cutout.photo:undefined;
 export const photoReview=(item:Item)=>cutoutCurrent(item)?item.cutout?.issues||[]:[];
@@ -30,6 +32,23 @@ export function inspectCutout(rgba:Uint8ClampedArray,width:number,height:number,
  if(solid&&edge/solid>.025)issues.push('Garment touches photo edge');
  const usable=solid>0&&coverage>=.04&&coverage<=.94&&uncertain/(width*height)<=.30;
  return {usable,issues,bounds:{x:minX,y:minY,width:maxX-minX+1,height:maxY-minY+1}};
+}
+// The segmentation worker is used as an alpha mask only. Copy RGB from the original
+// photo and make the selected subject opaque, so light boards cannot bleach dark leather.
+// A one-pixel fringe preserves subtle anti-aliasing outside the confirmed silhouette.
+export function preserveForegroundColors(source:Uint8ClampedArray,matte:Uint8ClampedArray,width:number,height:number):Uint8ClampedArray{
+ if(width<1||height<1||source.length!==width*height*4||matte.length!==source.length)throw Error('Invalid source or segmentation dimensions');
+ const result=new Uint8ClampedArray(source);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=(y*width+x)*4+3,a=matte[i];
+  if(a>=128){result[i]=source[i];continue}
+  let near=false;
+  if(a>=96)for(let dy=-1;dy<=1&&!near;dy++)for(let dx=-1;dx<=1;dx++){
+   const xx=x+dx,yy=y+dy;if(xx>=0&&xx<width&&yy>=0&&yy<height&&matte[(yy*width+xx)*4+3]>=128){near=true;break}
+  }
+  result[i]=near?Math.round(source[i]*a/255):0;
+ }
+ return result;
 }
 export interface BoardPiece {item:Item;role:OutfitPiece['role']}
 export function boardPieces(items:Item[],pieces?:OutfitPiece[]):BoardPiece[]{
