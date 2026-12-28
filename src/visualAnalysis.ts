@@ -1,6 +1,6 @@
-import {analysisVersion,normalizeGarmentType,type Category,type VisualAnalysis,type VisualTrait,type Item,type Inspiration} from './model.ts';
+import {analysisVersion,normalizeGarmentType,sleeveOf,sleeveFromAnalysis,baseKind,type Category,type VisualAnalysis,type VisualTrait,type Item,type Inspiration} from './model.ts';
 import type {Prediction,PatternEvidence} from './patternRecognition.ts';
-type Group={key:Exclude<keyof VisualAnalysis,'version'|'traits'|'patternIntensity'|'shirtSleeveChecked'>;labels:Record<string,string>};
+type Group={key:Exclude<keyof VisualAnalysis,'version'|'traits'|'patternIntensity'|'shirtSleeveChecked'|'shirtRoleChecked'|'shirtRole'>;labels:Record<string,string>};
 const group=(key:Group['key'],labels:Record<string,string>):Group=>({key,labels});
 const topGroups=[
  group('neckline',{'crew neck':'round crewneck neckline','v-neck':'V-shaped neckline','high neck':'high turtleneck neckline','Henley':'buttoned Henley neckline','collared':'folded shirt collar','unknown':'neckline not visible'}),
@@ -52,7 +52,11 @@ export function sameStoredPhoto(current:{id:string;photo?:string;imagePath?:stri
 }
 export function applyVisualAnalysis(current:Item,original:Item,analysis:VisualAnalysis,loaded?:string):Item{
  if(!sameStoredPhoto(current,original,loaded)||current.category!==original.category||current.kind!==original.kind)return current;
- return normalizeGarmentType({...current,photo:current.photo||loaded,analysis});
+ const corrected=current.kind==='Overshirt'&&analysis.shirtRole==='shirt';
+ const name=corrected&&current.name.toLowerCase().endsWith(' overshirt')?current.name.replace(/overshirt$/i,'shirt'):current.name;
+ const next={...current,photo:current.photo||loaded,analysis,name,...(corrected?{category:'Top' as const,kind:'Shirt'}:{})};
+ if(baseKind(next.kind)==='Shirt'&&sleeveOf(current)==='Unknown'&&analysis.shirtSleeveChecked&&analysis.sleeve)next.sleeveLength=sleeveFromAnalysis(analysis.sleeve);
+ return normalizeGarmentType(next);
 }
 export function applyReferenceAnalysis(current:Inspiration,original:Inspiration,analysis:VisualAnalysis,loaded?:string):Inspiration{
  if(!sameStoredPhoto(current,original,loaded))return current;

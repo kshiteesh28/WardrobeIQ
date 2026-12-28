@@ -1,11 +1,11 @@
-import {colorFamily,type Item,type Occasion} from './model.ts';
+import {colorFamily,formalityScore,type Item,type Occasion} from './model.ts';
 import {patternStrength} from './fashion.ts';
 const polished=new Set<Occasion>(['Smart casual','Date','Coffee date','Dinner date','Party','Nightclub','Business','Formal','Interview']);
 /** Trench-specific outfit eligibility, keeping casual denim distinct from tailored looks. */
 export function trenchCompatible(top:Item,bottom:Item,shoe:Item,occasion:Occasion){
  if(occasion==='Gym'||['Shorts','Joggers'].includes(bottom.kind)||shoe.kind==='Sandals')return false;
  if(polished.has(occasion)&&bottom.kind==='Cargo pants')return false;
- if(['Formal','Interview','Business'].includes(occasion)&&(!['Chinos','Trousers'].includes(bottom.kind)||shoe.formal<3||top.formal<2))return false;
+ if(['Formal','Interview','Business'].includes(occasion)&&(!['Chinos','Trousers'].includes(bottom.kind)||formalityScore(shoe)<3||formalityScore(top)<2))return false;
  return true;
 }
 /** Modest adjustment on top of the usual palette, weather, occasion and fit scores. */

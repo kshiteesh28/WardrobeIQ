@@ -1,4 +1,4 @@
-import {colorFamily,colorOf,palette,type Item,type State,type Occasion,type VisualTrait,type Inspiration} from './model.ts';
+import {colorFamily,colorOf,palette,formalityScore,type Item,type State,type Occasion,type VisualTrait,type Inspiration} from './model.ts';
 import type {Style} from './styles.ts';
 export const clamp=(v:number)=>Math.max(0,Math.min(100,v));
 export const mean=(values:number[],fallback=80)=>values.length?values.reduce((a,b)=>a+b,0)/values.length:fallback;
@@ -18,9 +18,9 @@ export function textureHarmony(a:Item,b:Item){if(a.fabric==='Other'||b.fabric===
 export function silhouette(top:Item,bottom:Item,shoe:Item,outer:Item|undefined,state:State,style:string){if(!state.profile.proportions)return 85;const relaxed=style==='Streetwear'||style==='Korean relaxed';let s=90;
  const topVolume=top.fit==='Oversized'||top.analysis?.cut==='boxy';const bottomVolume=bottom.fit==='Oversized'||bottom.analysis?.cut==='wide-leg';if(topVolume&&bottomVolume)s-=relaxed?8:22;if(topVolume&&top.analysis?.length==='longline'&&state.profile.height<170)s-=10;if(bottom.analysis?.rise==='high-rise'&&state.profile.height<170&&top.analysis?.length!=='longline')s+=5;
  if(bottomVolume&&shoe.kind==='Sandals')s-=6;if(outer&&outer.analysis?.length==='cropped'&&state.profile.height<170)s+=4;if(topVolume&&bottom.fit==='Slim'&&relaxed)s-=8;return clamp(s)}
-export function contextScore(pieces:Item[],occasion:Occasion,target:number){const core=pieces.filter(i=>i.category!=='Accessory');let score=mean(core.map(i=>100-20*Math.abs(i.formal-target)));
+export function contextScore(pieces:Item[],occasion:Occasion,target:number){const core=pieces.filter(i=>i.category!=='Accessory');let score=mean(core.map(i=>100-20*Math.abs(formalityScore(i)-target)));
  const shoes=core.find(i=>i.category==='Shoes');const bottom=core.find(i=>i.category==='Bottom');const top=core.find(i=>i.category==='Top');const strict=occasion==='Formal'||occasion==='Interview';
- if(strict&&(shoes?.formal!==undefined&&shoes.formal<3||bottom?.formal!==undefined&&bottom.formal<3||top?.formal!==undefined&&top.formal<3))score=Math.min(score,35);
+ if(strict&&(shoes?.formal!==undefined&&formalityScore(shoes)<3||bottom?.formal!==undefined&&formalityScore(bottom)<3||top?.formal!==undefined&&formalityScore(top)<3))score=Math.min(score,35);
  if((occasion==='Dinner date'||occasion==='Business')&&bottom&&['Joggers','Shorts'].includes(bottom.kind))score-=20;
  if(occasion==='Gym'&&shoes?.kind!=='Sneakers')score-=25;return clamp(score)}
 const traitsFor:Record<string,VisualTrait[]>={'Old money':['tailored','heritage','minimal'],'Smart casual':['tailored','minimal'],'Minimalist':['minimal'],'Korean relaxed':['relaxed','minimal'],'Campus casual':['relaxed','sporty'],'Winter layering':['heritage','relaxed'],'Business casual':['tailored','minimal'],'Streetwear':['relaxed','statement'],'Evening':['tailored','statement'],'Summer linen':['relaxed','minimal'],'Monochrome':['minimal'],'Classic denim':['heritage','relaxed'],'Athleisure':['sporty'],'Modern formal':['tailored'],'Weekend travel':['relaxed','sporty']};

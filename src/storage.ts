@@ -35,7 +35,8 @@ async function hydrate(uid:string,state:State,local:State){async function one<T 
 export async function pullCloud(uid:string,local:State):Promise<Snapshot|null>{
  const {data,error}=await supabase.from('wardrobe_state').select('payload,revision').eq('user_id',uid).maybeSingle();if(error)throw error;if(!data)return null;
  if(!validState(data.payload))throw Error('Cloud wardrobe has an unsupported format.');
- return {state:await hydrate(uid,normalizeWardrobeTypes(data.payload),local),revision:Number(data.revision),dirty:false}
+ const normalized=normalizeWardrobeTypes(data.payload);
+ return {state:await hydrate(uid,normalized,local),revision:Number(data.revision),dirty:normalized!==data.payload}
 }
 export class Conflict extends Error {constructor(){super('Another device changed this wardrobe. Choose which version to keep.');this.name='Conflict'}}
 export async function pushCloud(uid:string,snap:Snapshot):Promise<Snapshot>{

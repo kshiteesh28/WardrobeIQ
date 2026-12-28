@@ -1,9 +1,9 @@
-import {baseKind,hasShirtCollar,type Item,type Occasion} from './model.ts';
+import {baseKind,sleeveOf,hasShirtCollar,type Item,type Occasion} from './model.ts';
 import type {LayerStack} from './layering.ts';
 
 const formal=new Set<Occasion>(['Formal','Interview','Business']);
 const polished=new Set<Occasion>(['Smart casual','Date','Dinner date','Party','Nightclub','Coffee date']);
-const longSleeve=(i:Item)=>i.kind==='Full-sleeve shirt'||i.analysis?.sleeve==='long';
+const longSleeve=(i:Item)=>sleeveOf(i)==='Full sleeve';
 export function baseWear(stack:LayerStack,bottom:Item,occasion:Occasion,temp:number,height:number,proportions=true){
  const {base,mid,outer}=stack;
  const shirt=baseKind(base.kind)==='Shirt'||base.kind==='Overshirt';

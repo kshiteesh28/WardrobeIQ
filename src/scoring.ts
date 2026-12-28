@@ -1,4 +1,4 @@
-import {isThermalTop,isThermalPants,baseKind,baseColors, colorFamily,colorMatches, fits,type Item,type State,type Outfit,type Occasion,type Inspiration,type LayeringMode} from './model.ts';
+import {isThermalTop,isThermalPants,formalityScore,baseKind,baseColors, colorFamily,colorMatches, fits,type Item,type State,type Outfit,type Occasion,type Inspiration,type LayeringMode} from './model.ts';
 import {colorHarmony,patternHarmony,patternStrength,textureHarmony,silhouette,contextScore,visualStyle,visualPair,preference,itemTaste,mean,fashionScore,referenceSimilarity} from './fashion.ts';
 import {styles,resolveStyle} from './styles.ts';
 import {weatherEligibleItem} from './climate.ts';
@@ -14,7 +14,7 @@ const warm=(c:number)=>[7,8,10,11,13,14].includes(c);
 export async function loadEngine(){try{const url=new URL('engine/scoring.js',document.baseURI).href;const response=await fetch(url,{signal:AbortSignal.timeout(1500)});if(!response.ok||!response.headers.get('content-type')?.includes('javascript'))return false;const module=await import(/* @vite-ignore */ url);native=await module.default();return true}catch{return false}}
 export const engineName=()=>native?'C++ / WebAssembly':'TypeScript fallback';
 export function colorScore(a:number,b:number){return native?native._color_score(a,b):a===b?92:neutral(a)&&neutral(b)?95:neutral(a)||neutral(b)?88:warm(a)===warm(b)?74:62}
-export function pairScore(a:Item,b:Item){return clamp(Math.round(.60*colorHarmony(a,b)+.25*patternHarmony(a,b)+.15*textureHarmony(a,b)-4*Math.abs(a.formal-b.formal)))}
+export function pairScore(a:Item,b:Item){return clamp(Math.round(.60*colorHarmony(a,b)+.25*patternHarmony(a,b)+.15*textureHarmony(a,b)-4*Math.abs(formalityScore(a)-formalityScore(b))))}
 export const targetFormal:Record<Occasion,number>={Campus:1,Casual:1,'Smart casual':3,Interview:4,Business:3,Date:3,'Coffee date':2,'Dinner date':3,Party:3,Nightclub:2,Formal:4,Travel:1,Outdoor:1,Gym:0};
 export function rankScore(c:number,f:number,t:number,w:number,temp:number,s:number,p:number,fresh:number,proportion:number){if(native)return native._outfit_score(c,f,t,w,temp,s,p,fresh,proportion);const target=temp<0?10:temp<8?8:temp<15?6:temp<23?4:2;return clamp(Math.round(.3*c+.2*Math.max(0,100-22*Math.abs(f-t))+.2*Math.max(0,100-16*Math.abs(w-target))+.12*s+.08*p+.05*fresh+.05*proportion))}
 export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration,layering:LayeringMode='Auto',raw=false):Outfit[]{
@@ -22,7 +22,7 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
  const candidates=state.items.filter(i=>i.available&&weatherEligibleItem(i,temp));
  const thermal=(predicate:(i:Item)=>boolean)=>state.items.filter(i=>i.available&&predicate(i)&&(temp<5||temp<15&&i.id===required)).sort((a,b)=>Number(b.id===required)*100+b.warmth-Number(a.id===required)*100-a.warmth)[0];
  const thermalTop=thermal(isThermalTop),thermalPants=thermal(isThermalPants);
- const relevanceFor=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(baseKind(i.kind)))*3+itemTaste(state,i)*2-Math.abs(i.formal-targetFormal[occasion]);
+ const relevanceFor=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(baseKind(i.kind)))*3+itemTaste(state,i)*2-Math.abs(formalityScore(i)-targetFormal[occasion]);
  const relevanceCache=new Map(candidates.map(i=>[i.id,relevanceFor(i)]));const relevance=(i:Item)=>relevanceCache.get(i.id)||0;
  const by=(c:string,max:number)=>candidates.filter(i=>i.category===c).sort((a,b)=>relevance(b)-relevance(a)).slice(0,max);
  const trenchRecipe=recipe?.pieces.some(p=>p.kind==='Trench coat');
@@ -33,7 +33,7 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
  const stacks=buildLayerStacks(tops,outer,occasion,temp,layering,required,wantsLayer,!!recipe,thermalTop);
  const featureCache=new Map<string,[number,number,number,number]>(),pairCache=new Map<string,number>();
  function pairFeatures(a:Item,b:Item){const key=a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;let value=featureCache.get(key);if(!value){value=[colorHarmony(a,b),patternHarmony(a,b),textureHarmony(a,b),visualPair(a,b)];featureCache.set(key,value)}return value}
- function pair(a:Item,b:Item){const key=a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;let value=pairCache.get(key);if(value===undefined){const [c,p,t]=pairFeatures(a,b);value=clamp(.60*c+.25*p+.15*t-4*Math.abs(a.formal-b.formal));pairCache.set(key,value)}return value}
+ function pair(a:Item,b:Item){const key=a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;let value=pairCache.get(key);if(value===undefined){const [c,p,t]=pairFeatures(a,b);value=clamp(.60*c+.25*p+.15*t-4*Math.abs(formalityScore(a)-formalityScore(b)));pairCache.set(key,value)}return value}
  function bestCompatible(pool:Item[],pieces:Item[]){let best:Item|undefined,bestScore=-Infinity;for(const i of pool){const score=mean(pieces.map(p=>pair(i,p)))+relevance(i);if(score>bestScore){bestScore=score;best=i}}return best}
  const result:Outfit[]=[];
  for(const stack of stacks)for(const bottom of bottoms)for(const shoe of shoes){
@@ -46,7 +46,7 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
   const wanted=accessories.find(i=>i.id===required);
   if(wanted)pieces.push(wanted);
   const accessoryKinds=temp<5?['Scarf','Gloves','Hat']:occasion==='Gym'?[]:['Belt','Watch','Sunglasses'];
-  for(const kind of accessoryKinds){if(pieces.filter(i=>i.category==='Accessory').length>=3||pieces.some(i=>i.category==='Accessory'&&i.kind===kind))continue;const best=bestCompatible(accessories.filter(i=>i.kind===kind&&i.formal<=targetFormal[occasion]+1),core);if(best&&mean(core.map(p=>pair(best,p)))>=73)pieces.push(best)}
+  for(const kind of accessoryKinds){if(pieces.filter(i=>i.category==='Accessory').length>=3||pieces.some(i=>i.category==='Accessory'&&i.kind===kind))continue;const best=bestCompatible(accessories.filter(i=>i.kind===kind&&formalityScore(i)<=targetFormal[occasion]+1),core);if(best&&mean(core.map(p=>pair(best,p)))>=73)pieces.push(best)}
   if(required&&!pieces.some(i=>i.id===required))continue;
   const colors:number[]=[],patterns:number[]=[],textures:number[]=[],visualPairs:number[]=[];
   for(let a=0;a<core.length;a++)for(let b=a+1;b<core.length;b++){const [c,p,t,v]=pairFeatures(core[a],core[b]);colors.push(c);patterns.push(p);textures.push(t);visualPairs.push(v)}

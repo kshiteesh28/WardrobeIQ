@@ -1,11 +1,11 @@
 import {trenchRecipes} from "./trenchLookbook.ts";
 import {expandedRecipes} from "./expandedLookbook.ts";
-import {colorMatches,matchesKind} from "./model.ts";
-import type {Category,Color,Inspiration,Item,Occasion} from './model.ts';
+import {colorMatches,matchesKind,baseKind,sleeveOf} from "./model.ts";
+import type {Category,Color,Inspiration,Item,Occasion,SleeveLength} from './model.ts';
 
 export const lookCategories=['Casual','Date','Party','Vacation','Winter'] as const;
 export type LookCategory=typeof lookCategories[number];
-export interface LookPiece {category:Category;color:Color;kind:string;label:string;fabric?:string}
+export interface LookPiece {category:Category;color:Color;kind:string;label:string;fabric?:string;sleeveLength?:SleeveLength}
 export interface Recipe extends Inspiration {category:LookCategory;occasion:Occasion;pieces:LookPiece[];tip:string}
 type PieceSpec=[Color,string,string,string?];
 type Row=[string,string,PieceSpec,PieceSpec,PieceSpec,PieceSpec?,string?];
@@ -127,11 +127,11 @@ const originalRecipes:Recipe[]=lookCategories.flatMap(category=>options[category
  const pieces=[p('Top',top),p('Bottom',bottom),p('Shoes',shoe),...(outer?[p('Outerwear',outer)]:[])];
  return {id:'recipe-'+category.toLowerCase()+'-'+String(i+1).padStart(2,'0'),title,style,category,occasion:occasionFor[category],pieces,colors:[...new Set(pieces.map(x=>x.color))],notes:pieces.map(x=>x.label).join(' · '),tip:tip||tipFor[category]};
 }));
-export const recipes:Recipe[]=[...originalRecipes,...expandedRecipes,...trenchRecipes];
+export const recipes:Recipe[]=[...originalRecipes,...expandedRecipes,...trenchRecipes].map(r=>({...r,pieces:r.pieces.map(p=>p.kind==='Full-sleeve shirt'||p.kind==='Half-sleeve shirt'?{...p,kind:'Shirt',sleeveLength:p.kind==='Full-sleeve shirt'?'Full sleeve' as const:'Half sleeve' as const}:p)}));
 export const findRecipe=(id:string)=>recipes.find(x=>x.id===id);
 export function pieceMatch(item:Item,piece:LookPiece){
  if(item.category!==piece.category || !item.available)return 0;
- return (item.color===piece.color?50:colorMatches(item.color,piece.color)?40:0)+(matchesKind(item.kind,piece.kind)?40:0)+(!piece.fabric||item.fabric===piece.fabric?10:0);
+ return (item.color===piece.color?50:colorMatches(item.color,piece.color)?40:0)+(matchesKind(item.kind,piece.kind)?(piece.sleeveLength&&sleeveOf(item)!==piece.sleeveLength?20:40):0)+(!piece.fabric||item.fabric===piece.fabric?10:0);
 }
 export function recipeCoverage(items:Item[],recipe:Recipe){
  return recipe.pieces.map(piece=>({piece,item:items.filter(i=>pieceMatch(i,piece)>=90).sort((a,b)=>Number(b.color===piece.color)-Number(a.color===piece.color)||Number(b.favorite)-Number(a.favorite))[0]}));
