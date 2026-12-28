@@ -2,8 +2,13 @@ import {isThermalTop,isThermalPants,type Item} from './model.ts';
 import type {LayerStack} from './layering.ts';
 
 // Conservative outdoor styling defaults, not a measurement of windproofing or insulation.
+export function winterShell(item:Item,temp:number){
+ if(item.kind==='Trench coat')return temp>-10&&item.warmth>=3;
+ return ['Coat','Jacket'].includes(item.kind)&&item.warmth>=(temp<=-10?4:3);
+}
 export function weatherEligibleItem(item:Item,temp:number){
  if(isThermalTop(item)||isThermalPants(item))return false; // hidden insulation is selected separately
+ if(item.kind==='Trench coat'&&(temp>=23||temp<5&&!winterShell(item,temp)))return false;
  if(temp<15&&item.category==='Bottom'&&item.kind==='Shorts')return false;
  if(temp<15&&item.category==='Shoes'&&item.kind==='Sandals')return false;
  if(temp<5&&item.category==='Shoes'&&!['Boots','Sneakers','Dress shoes'].includes(item.kind))return false;
@@ -15,16 +20,18 @@ export function weatherEligibleItem(item:Item,temp:number){
 export function weatherEligibleStack(stack:LayerStack,temp:number,thermalTop?:Item){
  const {base,mid,outer}=stack;
  if(isThermalTop(base))return false;
+ if(outer?.kind==='Trench coat'&&!weatherEligibleItem(outer,temp))return false;
  if(temp>=12)return true;
  const layers=[base,mid,outer].filter((i):i is Item=>!!i);
  const total=layers.reduce((n,i)=>n+i.warmth,0)+(thermalTop?Math.max(2,thermalTop.warmth):0);
  if(temp<5){
-  if(!outer||!['Coat','Jacket'].includes(outer.kind)||outer.warmth<3)return false;
+  if(!outer||!winterShell(outer,temp))return false;
   // A standalone thin shirt and a fashion jacket are not a winter outfit.
   const insulatedInner=!!thermalTop||[base,mid].some(i=>i&&i.warmth>=2&&!['Half-sleeve shirt','T-shirt','Oversized T-shirt','Polo'].includes(i.kind));
   if(!insulatedInner||total<(temp<=-10?8:temp<=0?6:5))return false;
   if(temp<=-10&&(!mid&&!thermalTop||outer.warmth<4))return false;
  }
+ else if(outer?.kind==='Trench coat'&&total<(temp<8?5:4))return false;
  else if(!outer&&!(mid&&mid.warmth>=2&&['Sweater','Sweatshirt','Hoodie','Cardigan','Overshirt'].includes(mid.kind)))return false;
  return true;
 }

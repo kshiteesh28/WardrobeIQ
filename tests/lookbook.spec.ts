@@ -1,19 +1,23 @@
 import {test,expect} from '@playwright/test';
-test('300 lookbook filters, searchable recipes, save, recreate and offline persistence',async({page,isMobile})=>{
+test('312 lookbook filters, searchable recipes, save, recreate and offline persistence',async({page,isMobile})=>{
  await page.goto('/');
  await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();
  const navigate=async()=>{if(isMobile)await page.getByRole('button',{name:'More',exact:true}).click();await page.locator('.sidebar').getByRole('button',{name:'Inspiration',exact:true}).click()};
  await navigate();const gallery=page.getByRole('region',{name:'Outfit lookbook'});
- await expect(gallery.getByRole('heading',{name:'300-look outfit library'})).toBeVisible();
+ await expect(gallery.getByRole('heading',{name:'312-look outfit library'})).toBeVisible();
  for(const c of ['Casual','Date','Party','Vacation','Winter']){
-  await gallery.getByRole('button',{name:c+' 60',exact:true}).click();
-  await expect(gallery.getByText('60 combinations · '+c,{exact:true})).toBeVisible();
+  const count=c==='Winter'?60:63;
+  await gallery.getByRole('button',{name:c+' '+count,exact:true}).click();
+  await expect(gallery.getByText(count+' combinations · '+c,{exact:true})).toBeVisible();
   await expect(gallery.locator('.recipe-card')).toHaveCount(12);
  }
  await gallery.getByRole('button',{name:'Next',exact:true}).click();
  await expect(gallery.locator('.recipe-card')).toHaveCount(12);
- await gallery.getByRole('button',{name:'All 300',exact:true}).click();
- await expect(gallery.getByText('300 combinations · All categories')).toBeVisible();
+ await gallery.getByRole('button',{name:'All 312',exact:true}).click();
+ await expect(gallery.getByText('312 combinations · All categories')).toBeVisible();
+ await gallery.getByRole('textbox',{name:'Search looks'}).fill('Charcoal trench');
+ await expect(gallery.getByText('12 combinations · All categories')).toBeVisible();
+ await expect(gallery.locator('.recipe-card')).toHaveCount(12);
  await gallery.getByRole('textbox',{name:'Search looks'}).fill('Camel over black');
  const card=gallery.locator('.recipe-card');
  await expect(card).toHaveCount(1);

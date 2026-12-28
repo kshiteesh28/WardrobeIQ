@@ -4,6 +4,7 @@ import {styles,resolveStyle} from './styles.ts';
 import {weatherEligibleItem} from './climate.ts';
 import {baseIdentity,distinctLooks,similarLook,visibleIdentity} from './diversity.ts';
 import {buildLayerStacks,canLayer,layerQuality,layerReason,outfitPieces} from './layering.ts';
+import {trenchCompatible,trenchFit} from './trench.ts';
 import {pieceMatch,recipeMatch,type Recipe} from './lookbook.ts';
 type Native={_color_score:(a:number,b:number)=>number;_pair_score:(...a:number[])=>number;_outfit_score:(...a:number[])=>number;_packing_priority:(...a:number[])=>number;_fashion_score?:(...a:number[])=>number};
 let native:Native|undefined;
@@ -24,7 +25,8 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
  const relevanceFor=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(baseKind(i.kind)))*3+itemTaste(state,i)*2-Math.abs(i.formal-targetFormal[occasion]);
  const relevanceCache=new Map(candidates.map(i=>[i.id,relevanceFor(i)]));const relevance=(i:Item)=>relevanceCache.get(i.id)||0;
  const by=(c:string,max:number)=>candidates.filter(i=>i.category===c).sort((a,b)=>relevance(b)-relevance(a)).slice(0,max);
- const tops=by('Top',18),bottoms=by('Bottom',18),shoes=by('Shoes',12),outer=by('Outerwear',9),accessories=by('Accessory',18);
+ const trenchRecipe=recipe?.pieces.some(p=>p.kind==='Trench coat');
+ const tops=by('Top',18),bottoms=by('Bottom',18),shoes=by('Shoes',12),outer=by('Outerwear',9).filter(i=>!trenchRecipe||i.kind==='Trench coat'||i.kind==='Blazer'),accessories=by('Accessory',18);
  if((!tops.length&&!outer.some(i=>i.kind==='Overshirt'))||!bottoms.length||!shoes.length)return [];
  const used=new Map<string,number>();state.wear.filter(w=>!w.planned).slice(-10).forEach(w=>w.ids.forEach(i=>used.set(i,(used.get(i)||0)+1)));
  const needOuter=temp<12,wantsLayer=!!recipe?.pieces.some(p=>p.category==='Outerwear');
@@ -36,6 +38,8 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
  const result:Outfit[]=[];
  for(const stack of stacks)for(const bottom of bottoms)for(const shoe of shoes){
   const top=stack.base,mid=stack.mid,layer=stack.outer;
+  if(trenchRecipe&&layer?.kind!=='Trench coat')continue;
+  if(layer?.kind==='Trench coat'&&!trenchCompatible(mid||top,bottom,shoe,occasion))continue;
   const pieces=[top,...(mid?[mid]:[]),...(layer?[layer]:[]),bottom,shoe];
   const core=[...pieces];
   if(thermalTop)pieces.push(thermalTop);if(thermalPants)pieces.push(thermalPants);
@@ -74,6 +78,7 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
   if(temp<5)reasons.push('Cold-weather coverage checked (estimated warmth)','Check warm socks, gloves and a hat before going outdoors');
   if(recipe){const match=recipeMatch(core,recipe);score=Math.round(.55*score+.45*match);reasons.push('Outfit formula match: '+match+'%')}
   else if(reference){const match=referenceSimilarity(core,reference);score=Math.round(.7*score+.3*match);reasons.push('Reference match: '+Math.round(match)+'%')}
+  if(layer?.kind==='Trench coat'){score+=trenchFit(mid||top,bottom,shoe,layer,occasion);reasons.push('Trench styling: balanced proportions and clean full-length bottoms');}
   if(missing.length)score=Math.min(65,score-12*missing.length);
   const breakdown=Object.fromEntries(['Silhouette','Color','Occasion','Visual style','Pattern','Preference','Weather','Texture','Finishing','Freshness'].map((key,i)=>[key,Math.round(values[i])]));
   result.push({pieces:outfitPieces(stack,bottom,shoe,wearable,occasion,temp,state.profile.height,state.profile.proportions,thermalTop,thermalPants),ids:pieces.map(i=>i.id),score:clamp(score),style:style.name,occasion,reasons,missing,breakdown});
