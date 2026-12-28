@@ -1,0 +1,47 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,newItem,type Item} from '../src/model.ts';
+import {generate,packing} from '../src/scoring.ts';
+import {dressingTemperature} from '../src/weather.ts';
+import {baseWear} from '../src/wearGuide.ts';
+import {automaticStyle,resolveStyle} from '../src/styles.ts';
+const garment=(category:Item['category'],kind:string,attrs:Partial<Item>={}):Item=>({...newItem(category),kind,name:kind,...attrs});
+const shirt=garment('Top','Full-sleeve shirt',{formal:3,warmth:2});
+const tee=garment('Top','T-shirt',{warmth:1});
+const sweater=garment('Top','Sweater',{warmth:3});
+const shorts=garment('Bottom','Shorts',{favorite:true});
+const pants=garment('Bottom','Jeans');
+const boots=garment('Shoes','Boots');
+const sandals=garment('Shoes','Sandals',{favorite:true});
+const coat=garment('Outerwear','Coat',{warmth:4});
+const blazer=garment('Outerwear','Blazer');
+const state={...initialState(),items:[shirt,tee,sweater,shorts,pants,boots,sandals,coat,blazer]};
+test('freezing weather is an eligibility gate, even for favorites and requested garments',()=>{
+ const cold=generate(state,'Casual','Summer linen',-1);
+ assert.ok(cold.length>0);
+ assert.ok(cold.every(o=>o.ids.includes(pants.id)&&o.ids.includes(boots.id)&&o.ids.includes(coat.id)&&!o.ids.includes(shorts.id)&&!o.ids.includes(sandals.id)));
+ assert.deepEqual(generate(state,'Casual','Summer linen',-1,12,shorts.id),[]);
+ assert.deepEqual(generate({...state,items:[shirt,shorts,sandals,coat]},'Casual','Winter layering',-1),[]);
+ assert.deepEqual(generate({...state,items:[tee,pants,boots,blazer]},'Casual','Winter layering',-1),[]);
+ assert.ok(packing(state,3,'Travel','Weekend travel',-1,8).outfits.every(o=>!o.ids.includes(shorts.id)));
+ assert.ok(generate(state,'Casual','Summer linen',26,12,shorts.id).length);
+});
+test('weather uses the colder reading in cool conditions and handles missing feels-like',()=>{
+ assert.equal(dressingTemperature({temperature:4,feelsLike:-1,description:'Clear',place:'Test'}),-1);
+ assert.equal(dressingTemperature({temperature:-1,feelsLike:2,description:'Clear',place:'Test'}),-1);
+ assert.equal(dressingTemperature({temperature:-1,description:'Clear',place:'Test'}),-1);
+ assert.equal(dressingTemperature({temperature:28,feelsLike:32,description:'Clear',place:'Test'}),32);
+});
+test('tucking, sleeves, layering and height rules are conditional on the actual outfit',()=>{
+ const trousers=garment('Bottom','Trousers',{fit:'Tailored'});
+ const relaxed={...shirt,fit:'Relaxed' as const};
+ const oversized=garment('Top','Oversized T-shirt',{fit:'Oversized'});
+ assert.match(baseWear({base:shirt},trousers,'Business',18,165),/Full tuck.*cuffs fastened/);
+ assert.match(baseWear({base:relaxed},trousers,'Casual',20,165),/Front tuck/);
+ assert.match(baseWear({base:oversized},pants,'Casual',20,165),/Leave untucked/);
+ assert.match(baseWear({base:tee,mid:shirt},pants,'Casual',20,165),/Full tuck beneath the open layer/);
+ const winter=generate(state,'Casual',automaticStyle,-1);
+ assert.ok(winter[0].pieces?.every(p=>p.wear));
+ assert.equal(resolveStyle(automaticStyle,'Date',-1),'Winter layering');
+ assert.equal(resolveStyle(automaticStyle,'Date',20),'Smart casual');
+});

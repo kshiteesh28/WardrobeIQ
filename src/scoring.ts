@@ -1,6 +1,7 @@
 import {baseKind,baseColors, colorFamily,colorMatches, fits,type Item,type State,type Outfit,type Occasion,type Inspiration,type LayeringMode} from './model.ts';
 import {colorHarmony,patternHarmony,patternStrength,textureHarmony,silhouette,contextScore,visualStyle,visualPair,preference,itemTaste,mean,fashionScore,referenceSimilarity} from './fashion.ts';
-import {styles} from './styles.ts';
+import {styles,resolveStyle} from './styles.ts';
+import {weatherEligibleItem} from './climate.ts';
 import {buildLayerStacks,canLayer,layerQuality,layerReason,outfitPieces} from './layering.ts';
 import {pieceMatch,recipeMatch,type Recipe} from './lookbook.ts';
 type Native={_color_score:(a:number,b:number)=>number;_pair_score:(...a:number[])=>number;_outfit_score:(...a:number[])=>number;_packing_priority:(...a:number[])=>number;_fashion_score?:(...a:number[])=>number};
@@ -15,8 +16,8 @@ export function pairScore(a:Item,b:Item){return clamp(Math.round(.60*colorHarmon
 export const targetFormal:Record<Occasion,number>={Campus:1,Casual:1,'Smart casual':3,Interview:4,Business:3,Date:3,'Coffee date':2,'Dinner date':3,Party:3,Nightclub:2,Formal:4,Travel:1,Outdoor:1,Gym:0};
 export function rankScore(c:number,f:number,t:number,w:number,temp:number,s:number,p:number,fresh:number,proportion:number){if(native)return native._outfit_score(c,f,t,w,temp,s,p,fresh,proportion);const target=temp<0?10:temp<8?8:temp<15?6:temp<23?4:2;return clamp(Math.round(.3*c+.2*Math.max(0,100-22*Math.abs(f-t))+.2*Math.max(0,100-16*Math.abs(w-target))+.12*s+.08*p+.05*fresh+.05*proportion))}
 export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration,layering:LayeringMode='Auto'):Outfit[]{
- const style=styles.find(s=>s.name===styleName)||styles[1];
- const candidates=state.items.filter(i=>i.available);
+ const style=styles.find(s=>s.name===resolveStyle(styleName,occasion,temp))||styles[1];
+ const candidates=state.items.filter(i=>i.available&&weatherEligibleItem(i,temp));
  const relevanceFor=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(baseKind(i.kind)))*3+itemTaste(state,i)*2-Math.abs(i.formal-targetFormal[occasion]);
  const relevanceCache=new Map(candidates.map(i=>[i.id,relevanceFor(i)]));const relevance=(i:Item)=>relevanceCache.get(i.id)||0;
  const by=(c:string,max:number)=>candidates.filter(i=>i.category===c).sort((a,b)=>relevance(b)-relevance(a)).slice(0,max);
@@ -58,19 +59,19 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
   const values=[proportion,palette,form,visual,pattern,personal,climate,mean(textures),finishing,clamp(100-8*usage)];
   let score=native?._fashion_score?native._fashion_score(...values):fashionScore(values);
   const missing:string[]=[];
-  if(needOuter&&!layer&&!(temp>=5&&mid?.category==='Outerwear'&&mid.warmth>=2))missing.push('Warm outerwear');
-  else if(temp<0&&(warmth<target-2||shoe.kind!=='Boots'))missing.push('Check winter insulation and footwear');
+  
   if(top.kind==='Thermal top'&&!mid)missing.push('A visible insulating top over the thermal base');
   if(wantsLayer&&!layer&&!needOuter)missing.push('Reference outerwear');
   if((occasion==='Formal'||occasion==='Interview')&&form<=35)missing.push('Dress-code appropriate pieces');
   const reasons=[palette>=85?'Harmonious palette':'Contrasting palette',pattern>=87?'Balanced patterns':'Statement patterns',proportion>=85?'Balanced silhouette':'Relaxed proportions',visual>=75?'Strong '+style.name.toLowerCase()+' match':'Alternative aesthetic'];
   if(mid||layer){reasons.push(layerReason(stack));if(mid&&layer)reasons.push('Three coordinated upper layers');if(needOuter&&layer)reasons.push('Includes a weather layer')}
   if(wearable.length)reasons.push('Coordinated accessories');
+  if(temp<5)reasons.push('Cold-weather coverage checked (estimated warmth)','Check warm socks, gloves and a hat before going outdoors');
   if(recipe){const match=recipeMatch(core,recipe);score=Math.round(.55*score+.45*match);reasons.push('Outfit formula match: '+match+'%')}
   else if(reference){const match=referenceSimilarity(core,reference);score=Math.round(.7*score+.3*match);reasons.push('Reference match: '+Math.round(match)+'%')}
   if(missing.length)score=Math.min(65,score-12*missing.length);
   const breakdown=Object.fromEntries(['Silhouette','Color','Occasion','Visual style','Pattern','Preference','Weather','Texture','Finishing','Freshness'].map((key,i)=>[key,Math.round(values[i])]));
-  result.push({pieces:outfitPieces(stack,bottom,shoe,wearable),ids:pieces.map(i=>i.id),score:clamp(score),style:style.name,occasion,reasons,missing,breakdown});
+  result.push({pieces:outfitPieces(stack,bottom,shoe,wearable,occasion,temp,state.profile.height,state.profile.proportions),ids:pieces.map(i=>i.id),score:clamp(score),style:style.name,occasion,reasons,missing,breakdown});
  }
  const sorted=result.sort((a,b)=>b.score-a.score||a.ids.join().localeCompare(b.ids.join()));
  const ranked=sorted.slice(0,limit);
