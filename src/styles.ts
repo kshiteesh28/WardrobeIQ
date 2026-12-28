@@ -17,3 +17,27 @@ export const styles:Style[]=[
 {name:'Modern formal',description:'Clean tailoring and restrained details.',colors:['Black','Navy','Grey','White','Brown'],kinds:['Shirt','Trousers','Blazer','Dress shoes','Loafers'],occasion:'Formal',formality:4,tips:'Match formality across all pieces; a blazer alone is not a full suit.'},
 {name:'Weekend travel',description:'Versatile layers and practical comfort.',colors:['Olive','Navy','Cream','Grey','Beige'],kinds:['T-shirt','Oversized T-shirt','Sweatshirt','Chinos','Jeans','Cargo pants','Sneakers','Jacket'],occasion:'Travel',formality:1,tips:'Select interchangeable layers, comfortable shoes and easy-care fabrics.'}
 ];
+
+// Preserve established identifiers in saved outfits and reference recipes; translate labels only.
+export const automaticStyle='Auto (recommended)';
+const plainLabels:Record<string,string>={
+ 'Old money':'Classic polished (Old money)','Smart casual':'Smart casual — neat everyday',
+ 'Minimalist':'Simple neutrals (Minimalist)','Korean relaxed':'Relaxed fit (Korean-inspired)',
+ 'Campus casual':'College / everyday','Winter layering':'Warm winter layers',
+ 'Business casual':'Office / business casual','Streetwear':'Streetwear — relaxed and bold',
+ 'Evening':'Evening / party','Summer linen':'Light summer outfits','Monochrome':'One-color outfits',
+ 'Classic denim':'Jeans-based casual','Athleisure':'Sporty casual','Modern formal':'Formal / tailored','Weekend travel':'Travel / weekend'
+};
+export const styleLabel=(name:string)=>plainLabels[name]||name;
+export function resolveStyle(name:string,occasion:Occasion,temp:number){
+ if(name!==automaticStyle)return name;
+ if(['Interview','Formal'].includes(occasion))return 'Modern formal';
+ if(occasion==='Business')return 'Business casual';
+ if(temp<5)return 'Winter layering';
+ if(occasion==='Gym')return 'Athleisure';
+ if(['Party','Nightclub'].includes(occasion))return 'Evening';
+ if(occasion==='Campus')return 'Campus casual';
+ if(occasion==='Travel')return 'Weekend travel';
+ if(['Date','Coffee date','Dinner date','Smart casual'].includes(occasion))return 'Smart casual';
+ return temp>=25?'Summer linen':'Minimalist';
+}
