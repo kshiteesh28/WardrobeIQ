@@ -10,17 +10,26 @@ export function similarLook(a:Outfit,b:Outfit,items:Map<string,Item>){
  if(af.some((v,i)=>!!v!==!!bf[i]))return false;
  return af.filter((v,i)=>v!==bf[i]).length<=1;
 }
+export const baseIdentity=(o:Outfit,items:Map<string,Item>)=>{
+ const id=rolePiece(o,'Base')?.id||o.ids.find(id=>items.get(id)?.category==='Top')||o.ids[0];
+ const i=items.get(id);
+ return i?[i.kind,i.color,i.pattern,i.fit].join('|'):id;
+};
+export const visibleIdentity=(o:Outfit)=>visibleRoles.map(r=>rolePiece(o,r)?.id||'').join('|');
 /** Group only independently evaluated one-for-one replacements; do not suggest untested combinations. */
 export function distinctLooks(sorted:Outfit[],items:Item[],limit:number,preferLayered=false){
  const index=new Map(items.map(i=>[i.id,i])),selected:Outfit[]=[];
+ const sameBase=(a:Outfit,b:Outfit)=>baseIdentity(a,index)===baseIdentity(b,index);
+ const duplicate=(a:Outfit,b:Outfit)=>sameBase(a,b)||similarLook(a,b,index);
  for(const o of sorted){
-  if(selected.some(s=>similarLook(s,o,index)))continue;
+  if(selected.some(s=>duplicate(s,o)))continue;
   selected.push(o);if(selected.length>=limit)break;
  }
  const layered=(o:Outfit)=>o.pieces?.some(p=>p.role==='Midlayer'||p.role==='Outer layer');
  if(preferLayered&&selected.length&&!selected.some(layered)){
-  const alt=sorted.find(o=>layered(o)&&!o.missing.length&&o.score>=selected[0].score-12&&!selected.some(s=>similarLook(s,o,index)));
+  const alt=sorted.find(o=>layered(o)&&!o.missing.length&&o.score>=selected[0].score-12&&!selected.some(s=>duplicate(s,o)));
   if(alt){if(selected.length===limit)selected.pop();selected.push(alt)}
+  else {const layeredAlt=sorted.find(o=>layered(o)&&!o.missing.length&&o.score>=selected[0].score-12&&selected.some(s=>sameBase(s,o))&&!selected.some(s=>!sameBase(s,o)&&similarLook(s,o,index)));if(layeredAlt){const at=selected.findIndex(s=>sameBase(s,layeredAlt));selected[at]=layeredAlt}}
  }
  // Index candidates by all other IDs; only actual scored single substitutions qualify.
  const swaps=new Map<string,{outfit:Outfit;piece:OutfitPiece}[]>();
@@ -39,6 +48,15 @@ export function distinctLooks(sorted:Outfit[],items:Item[],limit:number,preferLa
    const seen=new Set<string>();
    for(const {outfit,piece} of candidates){if(seen.has(piece.id))continue;seen.add(piece.id);alternatives.push({fromId:p.id,toId:piece.id,role:p.role,wear:piece.wear,score:outfit.score});if(seen.size>=3)break;}
   }
-  return {...o,alternatives};
+  const alternateLooks:Outfit[]=[];
+  for(const candidate of sorted){
+   if(candidate.missing.length||candidate.score<Math.max(55,o.score-12)||!sameBase(o,candidate))continue;
+   const changes=visibleRoles.filter(r=>rolePiece(o,r)?.id!==rolePiece(candidate,r)?.id).length;
+   // Single garment swaps belong in the piece list; retain complete multi-piece or layer changes.
+   if(!changes||visibleIdentity(candidate)===visibleIdentity(o)||alternateLooks.some(a=>similarLook(a,candidate,index)))continue;
+   if(changes===1&&alternatives.some(a=>visibleRoles.includes(a.role as typeof visibleRoles[number])&&candidate.ids.includes(a.toId)&&o.ids.map(id=>id===a.fromId?a.toId:id).sort().join('|')===candidate.ids.slice().sort().join('|')))continue;
+   alternateLooks.push(candidate);if(alternateLooks.length>=4)break;
+  }
+  return {...o,alternatives,alternateLooks};
  }).sort((a,b)=>b.score-a.score||a.ids.join().localeCompare(b.ids.join()));
 }
