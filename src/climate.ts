@@ -3,10 +3,9 @@ import type {LayerStack} from './layering.ts';
 
 // Conservative outdoor styling defaults, not a measurement of windproofing or insulation.
 export function winterShell(item:Item,temp:number){
- if(item.kind==='Trench coat')return temp>-10&&item.warmth>=3;
- return ['Coat','Jacket'].includes(item.kind)&&item.warmth>=(temp<=-10?4:3);
+ return ['Trench coat','Coat','Jacket'].includes(item.kind)&&item.warmth>=(temp<=-10?4:3);
 }
-export function weatherEligibleItem(item:Item,temp:number){
+export function weatherEligibleItem(item:Item,temp:number,indoorFootwear=false){
  if(isThermalTop(item)||isThermalPants(item))return false; // hidden insulation is selected separately
  if(item.kind==='Trench coat'&&(temp>=23||temp<5&&!winterShell(item,temp)))return false;
  if(temp<15&&item.category==='Bottom'&&item.kind==='Shorts')return false;
@@ -14,9 +13,12 @@ export function weatherEligibleItem(item:Item,temp:number){
  if(temp<5&&item.category==='Shoes'&&!['Boots','Sneakers','Dress shoes'].includes(item.kind))return false;
  if(temp<5&&item.category==='Bottom'&&!['Jeans','Trousers','Chinos','Cargo pants','Joggers'].includes(item.kind))return false;
  if(temp<5&&item.category==='Bottom'&&item.fabric==='Linen')return false;
- if(temp<=-10&&item.category==='Shoes'&&item.kind!=='Boots')return false;
+ if(temp<=-10&&item.category==='Shoes'&&item.kind!=='Boots'&&!indoorFootwear)return false;
  return true;
 }
+// New photo estimates distinguish lightweight and substantial-looking construction;
+// a photo alone cannot verify maximum insulation. User-corrected warmth is authoritative.
+export function estimateTrenchWarmth(weight?:string,fabric?:string){return weight==='bulky'||weight==='medium'&&fabric==='Wool'?3:2}
 export function weatherEligibleStack(stack:LayerStack,temp:number,thermalTop?:Item){
  const {base,mid,outer}=stack;
  if(isThermalTop(base))return false;
@@ -36,8 +38,8 @@ export function weatherEligibleStack(stack:LayerStack,temp:number,thermalTop?:It
  return true;
 }
 export function climateRequirement(temp:number){
- if(temp<=-10)return 'Long pants, boots, thermal base or insulating midlayer, and a substantial winter coat.';
- if(temp<5)return 'Long pants, closed shoes, thermal base or insulating top, and a warm coat or jacket.';
+ if(temp<=-10)return 'Long pants, boots, thermal base or insulating midlayer, and a substantial insulated coat, trench coat or jacket.';
+ if(temp<5)return 'Long pants, closed shoes, thermal base or insulating top, and a warm coat, trench coat or jacket.';
  if(temp<12)return 'Long pants, closed shoes and a warm upper layer.';
  if(temp<15)return 'Long pants and closed shoes.';
  return 'Available tops, bottoms and shoes that match the selected filters.';
