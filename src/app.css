@@ -13,3 +13,18 @@
 
 .pants-icon{display:block;width:49px;height:60px;clip-path:polygon(13% 0,87% 0,96% 100%,57% 100%,50% 37%,43% 100%,4% 100%);border-radius:4px;filter:drop-shadow(0 0 1px #777);opacity:.9}.garment-visual.small .pants-icon{width:28px;height:37px}
 .hero-art{background-image:url('/hero-editorial.webp')!important;background-size:cover!important;background-position:center center!important}
+
+/* Earth-tone reference collection */
+.curated-section{display:flex;flex-direction:column;gap:15px}
+.curated-heading{margin:0}
+.curated-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.curated-card{padding:0;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.curated-photo,.inspiration-card .curated-photo{display:block;width:100%;aspect-ratio:3/4;object-fit:contain;background:var(--line);border-radius:0}
+.curated-info{padding:14px;display:flex;flex-direction:column;gap:9px;flex:1}
+.curated-meta{font-size:11px;color:var(--olive);font-weight:600}
+.curated-info h3{font-family:var(--serif);font-size:21px;line-height:1.2;font-weight:500}
+.curated-info p{font-size:12px;color:var(--muted);flex:1}
+.photo-credit{display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:10px;text-decoration:underline;text-underline-offset:2px}
+.curated-info .button-row{margin-top:2px}
+@media(max-width:850px){.curated-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:490px){.curated-grid{gap:10px}.curated-info{padding:10px;gap:7px}.curated-info h3{font-size:17px}.curated-info p{font-size:11px}.curated-info .button-row{gap:5px}.curated-info .btn{padding:6px 8px;font-size:11px}.curated-heading{align-items:flex-start}.curated-heading .btn{white-space:normal;text-align:center}}
