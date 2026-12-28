@@ -4,7 +4,7 @@ import {join} from 'node:path';
 async function walk(dir){const result=[];for(const e of await readdir(dir,{withFileTypes:true})){const p=join(dir,e.name);result.push(...(e.isDirectory()?await walk(p):[p]))}return result}
 const files=(await walk('dist')).filter(p=>!p.endsWith('/sw.js'));
 const hash=createHash('sha256');for(const p of files.sort())hash.update(await readFile(p));
-const lazy=files.filter(p=>/vision\.worker|ort-wasm|onnxruntime/i.test(p));
+const lazy=files.filter(p=>/vision\.worker|cutout\.worker|ort-wasm|onnxruntime/i.test(p));
 const assets=files.filter(p=>!lazy.includes(p)).map(p=>'./'+p.replace(/^dist\//,''));
 const lazyAssets=lazy.map(p=>'./'+p.replace(/^dist\//,''));
 const code=`const CACHE='wardrobeiq-${hash.digest('hex').slice(0,12)}';
