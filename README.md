@@ -72,3 +72,7 @@ MIT — see LICENSE.
 ## Earth-tone edit photo credits
 
 The Inspiration page includes ten curated real-life outfits from Pexels, with source links and photographer names on each card. The photographs are used under the [Pexels License](https://www.pexels.com/license/); the people depicted do not endorse WardrobeIQ. Reference images are served with the app and cached offline, while saving a look synchronizes its metadata rather than uploading duplicate public images. Recreate uses confirmed style, occasion and palette tags, not automatic image recognition.
+
+## 100-look outfit library
+
+The Inspiration page now includes 100 original outfit formulas, 20 each for Casual, Date, Party, Vacation, and Winter. These are structured garment recipes rather than 100 new photographs; the ten credited photos remain in the separate earth-tone edit. Filter or search the recipes, sort by the proportion of pieces you own, save a reference, or recreate a formula with your wardrobe. The recommender prioritizes role-specific color and garment type while retaining C++ climate, occasion and compatibility scoring. Matches are approximate and based on your garment metadata. Winter recipes include outerwear and boots; actual protection depends on temperature, wind, precipitation and the garments you own.
