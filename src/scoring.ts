@@ -17,12 +17,16 @@ export function colorScore(a:number,b:number){return native?native._color_score(
 export function pairScore(a:Item,b:Item){return clamp(Math.round(.60*colorHarmony(a,b)+.25*patternHarmony(a,b)+.15*textureHarmony(a,b)-4*Math.abs(formalityScore(a)-formalityScore(b))))}
 export const targetFormal:Record<Occasion,number>={Campus:1,Casual:1,'Smart casual':3,Interview:4,Business:3,Date:3,'Coffee date':2,'Dinner date':3,Party:3,Nightclub:2,Formal:4,Travel:1,Outdoor:1,Gym:0};
 export function rankScore(c:number,f:number,t:number,w:number,temp:number,s:number,p:number,fresh:number,proportion:number){if(native)return native._outfit_score(c,f,t,w,temp,s,p,fresh,proportion);const target=temp<0?10:temp<8?8:temp<15?6:temp<23?4:2;return clamp(Math.round(.3*c+.2*Math.max(0,100-22*Math.abs(f-t))+.2*Math.max(0,100-16*Math.abs(w-target))+.12*s+.08*p+.05*fresh+.05*proportion))}
-export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration,layering:LayeringMode='Auto',raw=false,indoorFootwear=false):Outfit[]{
+type PackingConstraint={fixed:ReadonlySet<string>;max:number};
+export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration,layering:LayeringMode='Auto',raw=false,indoorFootwear=false,pack?:PackingConstraint):Outfit[]{
  const style=styles.find(s=>s.name===resolveStyle(styleName,occasion,temp))||styles[1];
+ const fixed=pack?.fixed;
+ const pinned=(item:Item)=>Number(!!fixed?.has(item.id));
+ const inBudget=(pieces:Item[])=>!pack||new Set([...pack.fixed,...pieces.map(i=>i.id)]).size<=pack.max;
  const candidates=state.items.filter(i=>i.available&&weatherEligibleItem(i,temp,indoorFootwear));
- const thermal=(predicate:(i:Item)=>boolean)=>state.items.filter(i=>i.available&&predicate(i)&&(temp<5||temp<15&&i.id===required)).sort((a,b)=>Number(b.id===required)*100+b.warmth-Number(a.id===required)*100-a.warmth)[0];
+ const thermal=(predicate:(i:Item)=>boolean)=>state.items.filter(i=>i.available&&predicate(i)&&(temp<5||temp<15&&i.id===required)).sort((a,b)=>Number(b.id===required)*100+pinned(b)*20+b.warmth-Number(a.id===required)*100-pinned(a)*20-a.warmth)[0];
  const thermalTop=thermal(isThermalTop),thermalPants=thermal(isThermalPants);
- const relevanceFor=(i:Item)=>Number(i.id===required)*200+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(baseKind(i.kind)))*3+itemTaste(state,i)*2-Math.abs(formalityScore(i)-targetFormal[occasion]);
+ const relevanceFor=(i:Item)=>Number(i.id===required)*200+pinned(i)*100+(recipe?Math.max(0,...recipe.pieces.map(p=>pieceMatch(i,p))):0)+Number(i.favorite)*4+Number(style.colors.some(c=>colorMatches(c,i.color)))*3+Number(style.kinds.includes(baseKind(i.kind)))*3+itemTaste(state,i)*2-Math.abs(formalityScore(i)-targetFormal[occasion]);
  const relevanceCache=new Map(candidates.map(i=>[i.id,relevanceFor(i)]));const relevance=(i:Item)=>relevanceCache.get(i.id)||0;
  const by=(c:string,max:number)=>candidates.filter(i=>i.category===c).sort((a,b)=>relevance(b)-relevance(a)).slice(0,max);
  const trenchRecipe=recipe?.pieces.some(p=>p.kind==='Trench coat');
@@ -30,7 +34,7 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
  if((!tops.length&&!outer.some(i=>i.kind==='Overshirt'))||!bottoms.length||!shoes.length)return [];
  const used=new Map<string,number>();state.wear.filter(w=>!w.planned).slice(-10).forEach(w=>w.ids.forEach(i=>used.set(i,(used.get(i)||0)+1)));
  const needOuter=temp<12,wantsLayer=!!recipe?.pieces.some(p=>p.category==='Outerwear');
- const stacks=buildLayerStacks(tops,outer,occasion,temp,layering,required,wantsLayer,!!recipe,thermalTop);
+ const stacks=buildLayerStacks(tops,outer,occasion,temp,layering,required,wantsLayer,!!recipe,thermalTop,fixed);
  const featureCache=new Map<string,[number,number,number,number]>(),pairCache=new Map<string,number>();
  function pairFeatures(a:Item,b:Item){const key=a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;let value=featureCache.get(key);if(!value){value=[colorHarmony(a,b),patternHarmony(a,b),textureHarmony(a,b),visualPair(a,b)];featureCache.set(key,value)}return value}
  function pair(a:Item,b:Item){const key=a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;let value=pairCache.get(key);if(value===undefined){const [c,p,t]=pairFeatures(a,b);value=clamp(.60*c+.25*p+.15*t-4*Math.abs(formalityScore(a)-formalityScore(b)));pairCache.set(key,value)}return value}
@@ -45,8 +49,9 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
   if(thermalTop)pieces.push(thermalTop);if(thermalPants)pieces.push(thermalPants);
   const wanted=accessories.find(i=>i.id===required);
   if(wanted)pieces.push(wanted);
+  if(!inBudget(pieces))continue;
   const accessoryKinds=temp<5?['Scarf','Gloves','Hat']:occasion==='Gym'?[]:['Belt','Watch','Sunglasses'];
-  for(const kind of accessoryKinds){if(pieces.filter(i=>i.category==='Accessory').length>=3||pieces.some(i=>i.category==='Accessory'&&i.kind===kind))continue;const best=bestCompatible(accessories.filter(i=>i.kind===kind&&formalityScore(i)<=targetFormal[occasion]+1),core);if(best&&mean(core.map(p=>pair(best,p)))>=73)pieces.push(best)}
+  for(const kind of accessoryKinds){if(pieces.filter(i=>i.category==='Accessory').length>=3||pieces.some(i=>i.category==='Accessory'&&i.kind===kind))continue;const best=bestCompatible(accessories.filter(i=>i.kind===kind&&formalityScore(i)<=targetFormal[occasion]+1),core);if(best&&mean(core.map(p=>pair(best,p)))>=73&&inBudget([...pieces,best]))pieces.push(best)}
   if(required&&!pieces.some(i=>i.id===required))continue;
   const colors:number[]=[],patterns:number[]=[],textures:number[]=[],visualPairs:number[]=[];
   for(let a=0;a<core.length;a++)for(let b=a+1;b<core.length;b++){const [c,p,t,v]=pairFeatures(core[a],core[b]);colors.push(c);patterns.push(p);textures.push(t);visualPairs.push(v)}
@@ -86,27 +91,44 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
   result.push({pieces:outfitPieces(stack,bottom,shoe,wearable,occasion,temp,state.profile.height,state.profile.proportions,thermalTop,thermalPants),ids:pieces.map(i=>i.id),score:clamp(score),style:style.name,occasion,reasons,missing,breakdown});
  }
  const sorted=result.sort((a,b)=>b.score-a.score||a.ids.join().localeCompare(b.ids.join()));
- if(raw)return sorted.slice(0,limit);
+ if(raw){
+  if(!fixed?.size)return sorted.slice(0,limit);
+  // Reserve high quality candidates for each fixed garment, including less common
+  // pieces that could otherwise disappear from the bounded top-score list.
+  const count=(o:Outfit)=>o.ids.filter(id=>fixed.has(id)).length;
+  const preferred=[...sorted].sort((a,b)=>count(b)-count(a)||b.score-a.score);
+  const kept=new Set([...sorted.slice(0,Math.ceil(limit/2)),...preferred.slice(0,limit)]);
+  for(const id of fixed)for(const o of preferred.filter(o=>o.ids.includes(id)).slice(0,Math.min(60,limit)))kept.add(o);
+  return [...kept].sort((a,b)=>count(b)-count(a)||b.score-a.score);
+ }
  return distinctLooks(sorted,state.items,limit,layering==='Auto'&&!recipe&&limit>=3&&temp>=12);
 }
 export function graph(items:Item[]){return items.map(item=>{const matches=items.filter(i=>i.id!==item.id&&!isThermalTop(item)&&!isThermalPants(item)&&!isThermalTop(i)&&!isThermalPants(i)&&(i.category!==item.category||canLayer(item,i,'Casual',18,'mid')||canLayer(i,item,'Casual',18,'mid'))).map(i=>({item:i,score:pairScore(item,i)})).sort((a,b)=>b.score-a.score);return {item,matches,strong:matches.filter(m=>m.score>=80).length}}).sort((a,b)=>b.strong-a.strong)}
-export function packing(state:State,days:number,occasion:Occasion|Occasion[],style:string,temp:number,max:number){
+export function packing(state:State,days:number,occasion:Occasion|Occasion[],style:string,temp:number,max:number,mandatoryIds:readonly string[]=[]){
  const selected=[...new Set(Array.isArray(occasion)?occasion:[occasion])];
  const index=new Map(state.items.map(i=>[i.id,i]));
- const pools=new Map(selected.map(o=>[o,generate(state,o,style,temp,450,undefined,undefined,undefined,'Auto',true).filter(x=>x.score>=55&&!x.missing.length&&x.ids.length<=max&&(!['Smart casual','Dinner date','Business','Formal','Interview'].includes(o)||!x.ids.some(id=>['Shorts','Joggers','Cargo pants'].includes(index.get(id)?.kind||''))))]));
- type Plan={outfits:Outfit[];bag:Set<string>;value:number};
- const extend=(plan:Plan,o:Outfit):Plan=>({outfits:[...plan.outfits,o],bag:new Set([...plan.bag,...o.ids]),value:plan.value+o.score});
+ const fixed=new Set(mandatoryIds.filter(id=>index.has(id)));
+ const target=Math.max(days,selected.length);
+ const mandatory=state.items.filter(i=>fixed.has(i.id));
+ // Never silently remove a fixed garment, even if the user reduces the cap.
+ if(fixed.size>max)return {outfits:[],items:mandatory,pool:[],covered:[],target,mandatory,unusedMandatory:mandatory,overLimit:true};
+ const pack=fixed.size?{fixed,max}:undefined;
+ const pools=new Map(selected.map(o=>[o,generate(state,o,style,temp,450,undefined,undefined,undefined,'Auto',true,false,pack).filter(x=>x.score>=55&&!x.missing.length&&x.ids.length<=max&&(!['Smart casual','Dinner date','Business','Formal','Interview'].includes(o)||!x.ids.some(id=>['Shorts','Joggers','Cargo pants'].includes(index.get(id)?.kind||''))))]));
+ type Plan={outfits:Outfit[];bag:Set<string>;value:number;usedFixed:Set<string>;fixedUses:number};
+ const extend=(plan:Plan,o:Outfit):Plan=>{
+  const used=o.ids.filter(id=>fixed.has(id));
+  return {outfits:[...plan.outfits,o],bag:new Set([...plan.bag,...o.ids]),value:plan.value+o.score,usedFixed:new Set([...plan.usedFixed,...used]),fixedUses:plan.fixedUses+used.length};
+ };
  const fits=(plan:Plan,o:Outfit)=>new Set([...plan.bag,...o.ids]).size<=max&&!plan.outfits.some(p=>visibleIdentity(p)===visibleIdentity(o)||(p.occasion===o.occasion&&(baseIdentity(p,index)===baseIdentity(o,index)||similarLook(p,o,index))));
- const priority=(a:Plan,b:Plan)=>b.outfits.length-a.outfits.length||a.bag.size-b.bag.size||b.value-a.value;
+ const priority=(a:Plan,b:Plan)=>b.outfits.length-a.outfits.length||b.usedFixed.size-a.usedFixed.size||b.fixedUses-a.fixedUses||a.bag.size-b.bag.size||b.value-a.value;
  // Bounded search reserves capacity for every occasion rather than filling travel days first.
- let beam:Plan[]=[{outfits:[],bag:new Set(),value:0}];
+ let beam:Plan[]=[{outfits:[],bag:new Set(fixed),value:0,usedFixed:new Set(),fixedUses:0}];
  for(const o of [...selected].sort((a,b)=>pools.get(a)!.length-pools.get(b)!.length)){
   const expanded=beam.flatMap(plan=>[plan,...pools.get(o)!.filter(x=>fits(plan,x)).map(x=>extend(plan,x))]).sort(priority);
   const seen=new Set<string>();beam=[];
-  for(const plan of expanded){const key=[...plan.bag].sort().join('|')+';'+plan.outfits.map(x=>x.occasion).sort().join('|');if(seen.has(key))continue;seen.add(key);beam.push(plan);if(beam.length===24)break}
+  for(const plan of expanded){const key=[...plan.bag].sort().join('|')+';'+plan.outfits.map(x=>x.occasion).sort().join('|')+';'+[...plan.usedFixed].sort().join('|');if(seen.has(key))continue;seen.add(key);beam.push(plan);if(beam.length===24)break}
  }
  let plan=beam[0];
- const target=Math.max(days,selected.length);
  const all=[...pools.values()].flat();
  while(plan.outfits.length<target){
   const options=all.filter(x=>fits(plan,x)).map(x=>extend(plan,x)).sort(priority);
@@ -118,7 +140,7 @@ export function packing(state:State,days:number,occasion:Occasion|Occasion[],sty
  const recommendations=selected.flatMap(o=>distinctLooks(available.filter(x=>x.occasion===o),packedItems,60));
  const outfits=plan.outfits.map(o=>distinctLooks([o,...available.filter(x=>x.occasion===o.occasion)],packedItems,1)[0]);
  const keys=new Set(outfits.map(o=>o.occasion+'|'+o.ids.join('|')));
- return {outfits,items:packedItems,pool:[...outfits,...recommendations.filter(o=>!keys.has(o.occasion+'|'+o.ids.join('|'))&&!outfits.some(x=>visibleIdentity(x)===visibleIdentity(o)||(x.occasion===o.occasion&&(baseIdentity(x,index)===baseIdentity(o,index)||similarLook(x,o,index)))))],covered:selected.filter(o=>outfits.some(x=>x.occasion===o)),target};
+ return {outfits,items:packedItems,pool:[...outfits,...recommendations.filter(o=>!keys.has(o.occasion+'|'+o.ids.join('|'))&&!outfits.some(x=>visibleIdentity(x)===visibleIdentity(o)||(x.occasion===o.occasion&&(baseIdentity(x,index)===baseIdentity(o,index)||similarLook(x,o,index)))))],covered:selected.filter(o=>outfits.some(x=>x.occasion===o)),target,mandatory,unusedMandatory:mandatory.filter(i=>!plan.usedFixed.has(i.id)),overLimit:false};
 }
 export function purchase(state:State,item:Item,occasion:Occasion,style:string,temp:number){
  const before=generate(state,occasion,style,temp,3000,undefined,undefined,undefined,'Auto',true).filter(o=>o.score>=70&&!o.missing.length);const after=generate({...state,items:[...state.items,item]},occasion,style,temp,3000,item.id,undefined,undefined,'Auto',true).filter(o=>o.score>=70&&!o.missing.length);
