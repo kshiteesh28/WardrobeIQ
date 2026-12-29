@@ -32,3 +32,35 @@ test('packing prioritizes multiple occasions under a shared cap and replacement 
  const tight=packing(state,3,occasions,automaticStyle,18,3);
  assert.ok(tight.items.length<=3);assert.ok(tight.covered.length<occasions.length);
 });
+test('mandatory clothes reserve capacity and are used across distinct occasions',()=>{
+ const pins=[items[0].id,items[7].id,items[8].id];
+ const trip=packing(state,4,['Travel','Party','Smart casual'],automaticStyle,18,7,pins);
+ assert.equal(trip.mandatory.length,3);assert.ok(trip.items.length<=7);
+ assert.ok(pins.every(id=>trip.items.some(i=>i.id===id)));
+ assert.ok(pins.every(id=>trip.outfits.some(o=>o.ids.includes(id))));
+ assert.equal(trip.unusedMandatory.length,0);assert.equal(trip.covered.length,3);
+ assert.ok(trip.pool.every(o=>o.ids.every(id=>trip.items.some(i=>i.id===id))));
+ assert.ok(trip.pool.every(o=>o.alternatives?.every(a=>trip.items.some(i=>i.id===a.toId))));
+ const exactly=packing(state,3,'Travel',automaticStyle,18,3,pins);
+ assert.equal(exactly.items.length,3);assert.ok(exactly.outfits.length);
+ assert.ok(exactly.outfits.every(o=>o.ids.every(id=>pins.includes(id))));
+});
+test('fixed but weather-incompatible clothing remains packed without unsafe outfits',()=>{
+ const shorts=garment('Bottom','Shorts','Beige'),coat={...garment('Outerwear','Coat','Black'),warmth:4};
+ const coldState={...state,items:[...items,shorts,coat]};
+ const p=packing(coldState,2,'Travel',automaticStyle,0,7,[shorts.id,coat.id]);
+ assert.ok(p.items.some(i=>i.id===shorts.id));
+ assert.ok(p.unusedMandatory.some(i=>i.id===shorts.id));
+ assert.ok(p.outfits.length>0);
+ assert.ok(p.outfits.every(o=>o.ids.includes(coat.id)&&!o.ids.includes(shorts.id)));
+});
+test('over-cap mandatory selection is explicit, never silently drops pins; duplicates and deleted ids ignored',()=>{
+ const pins=[items[0].id,items[1].id,items[5].id,items[8].id];
+ const p=packing(state,3,'Casual',automaticStyle,18,3,[...pins,pins[0],'deleted']);
+ assert.equal(p.overLimit,true);assert.deepEqual(new Set(p.items.map(i=>i.id)),new Set(pins));
+ assert.equal(p.outfits.length,0);assert.equal(p.pool.length,0);
+ const unavailable={...items[0],available:false};
+ const trip=packing({...state,items:[unavailable,...items.slice(1)]},3,'Travel',automaticStyle,18,5,[unavailable.id]);
+ assert.ok(trip.items.some(i=>i.id===unavailable.id));assert.ok(trip.unusedMandatory.some(i=>i.id===unavailable.id));
+ assert.ok(trip.outfits.every(o=>!o.ids.includes(unavailable.id)));
+});
