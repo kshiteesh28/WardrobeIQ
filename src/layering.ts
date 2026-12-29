@@ -69,25 +69,26 @@ export function layerReason(s:LayerStack){const upper=s.mid||s.outer;if(!upper)r
  * Bounded role-aware enumeration: rank distinct stacks before the bottom/shoe
  * Cartesian product. A garment can act as a base or upper layer, never both.
  */
-export function buildLayerStacks(tops:Item[],outerwear:Item[],occasion:Occasion,temp:number,mode:LayeringMode,required?:string,recipeOuter=false,recipeSelected=false,thermalTop?:Item):LayerStack[]{
+export function buildLayerStacks(tops:Item[],outerwear:Item[],occasion:Occasion,temp:number,mode:LayeringMode,required?:string,recipeOuter=false,recipeSelected=false,thermalTop?:Item,preferred?:ReadonlySet<string>):LayerStack[]{
  const needOuter=temp<12,needJacket=temp<5;
  const bases=[...tops,...outerwear.filter(i=>i.kind==='Overshirt')].filter(i=>canBeBase(i)&&i.kind!=='Knit vest');
  const pool=[...tops,...outerwear],midPool=pool.filter(i=>midTypes.has(baseKind(i.kind)));
  const shells=outerwear.filter(i=>outerTypes.has(i.kind)&&(temp>=5||winterShell(i,temp)));
  const choices:LayerStack[]=[];
  const wantFashion=needJacket||mode==='Layered'||mode==='Auto'&&!recipeSelected;
- const rank=(base:Item,items:Item[],count:number)=>items.sort((a,b)=>Number(b.id===required)*200+layerQuality(base,b)+(needJacket?12*b.warmth:0)-Number(a.id===required)*200-layerQuality(base,a)-(needJacket?12*a.warmth:0)).slice(0,count);
+ const priority=(i:Item)=>Number(i.id===required)*200+Number(!!preferred?.has(i.id))*100;
+ const rank=(base:Item,items:Item[],count:number)=>items.sort((a,b)=>priority(b)+layerQuality(base,b)+(needJacket?12*b.warmth:0)-priority(a)-layerQuality(base,a)-(needJacket?12*a.warmth:0)).slice(0,count);
  for(const base of bases){
   if(!needOuter&&!recipeOuter&&mode!=='Layered'&&base.kind!=='Knit vest')choices.push({base});
   const mids=wantFashion?rank(base,midPool.filter(i=>canLayer(base,i,occasion,temp,'mid')),3):[];
   if(!needJacket&&!recipeOuter&&wantFashion)for(const mid of mids)choices.push({base,mid});
   const allowOuter=needOuter||recipeOuter||mode==='Layered'||mode==='Auto'&&!recipeSelected||shells.some(i=>i.id===required);
   if(allowOuter){
-   const coats=rank(base,shells.filter(i=>(i.kind!=='Coat'||temp<15||recipeOuter||i.id===required)&&canLayer(base,i,occasion,temp,'outer')),recipeOuter||needOuter?4:2);
+   const coats=rank(base,shells.filter(i=>(i.kind!=='Coat'||temp<15||recipeOuter||i.id===required||preferred?.has(i.id))&&canLayer(base,i,occasion,temp,'outer')),recipeOuter||needOuter?4:2);
    const trench=rank(base,shells.filter(i=>i.kind==='Trench coat'&&canLayer(base,i,occasion,temp,'outer')),1)[0];if(trench&&!coats.includes(trench))coats.push(trench);
    for(const outer of coats)choices.push({base,outer});
    // A tailored jacket beneath a longer trench is a legitimate smart/formal layer.
-   if(temp<18||mode==='Layered'||recipeOuter||shells.some(i=>i.kind==='Trench coat'&&i.id===required)){
+   if(temp<18||mode==='Layered'||recipeOuter||shells.some(i=>i.kind==='Trench coat'&&(i.id===required||preferred?.has(i.id)))){
     for(const blazer of rank(base,outerwear.filter(i=>i.kind==='Blazer'&&canLayer(base,i,occasion,temp,'mid')),1)){
      for(const outer of rank(blazer,shells.filter(i=>i.kind==='Trench coat'&&canLayer(blazer,i,occasion,temp,'outer')),1))choices.push({base,mid:blazer,outer});
     }
@@ -114,7 +115,8 @@ export function buildLayerStacks(tops:Item[],outerwear:Item[],occasion:Occasion,
  const quality=(s:LayerStack)=>{const upper=s.outer||s.mid;return 80+(s.mid?layerQuality(s.base,s.mid)-80:0)+(s.outer?layerQuality(s.mid||s.base,s.outer)-80:0)+(upper&&needOuter?8:0)+(needJacket&&s.mid&&s.outer?10:0)};
  // Keep single/double/triple options separately, and protect the explicitly selected garment.
  const all=[...dedup.values()].filter(s=>weatherEligibleStack(s,temp,thermalTop));const contains=(s:LayerStack)=>[s.base,s.mid,s.outer].some(i=>i?.id===required);
- const sorted=all.sort((a,b)=>Number(contains(b))*200+quality(b)-Number(contains(a))*200-quality(a));
+ const fixedCount=(s:LayerStack)=>[s.base,s.mid,s.outer].filter(i=>i&&preferred?.has(i.id)).length;
+ const sorted=all.sort((a,b)=>Number(contains(b))*200+fixedCount(b)*100+quality(b)-Number(contains(a))*200-fixedCount(a)*100-quality(a));
  const groups=[sorted.filter(s=>!s.mid&&!s.outer).slice(0,18),sorted.filter(s=>!!s.mid!==!!s.outer).slice(0,36),sorted.filter(s=>s.mid&&s.outer).slice(0,24)];
  const included=groups.flat();if(required){for(const s of sorted.filter(contains).slice(0,24))if(!included.includes(s))included.push(s)}
  return included;
