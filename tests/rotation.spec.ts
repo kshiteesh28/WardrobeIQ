@@ -25,8 +25,27 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  await expect(page.getByRole('button',{name:'Travel',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByText('Occasions covered',{exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Your capsule'})).toBeVisible();
+ // Clearing and typing each digit must not trigger an intermediate default.
+ const days=page.getByLabel('Trip length (days)',{exact:true});
+ await days.fill('');await expect(days).toHaveValue('');
+ await days.pressSequentially('7');await expect(days).toHaveValue('7');
+ await days.press('Tab');await expect(days).toHaveValue('7');
+ const temperature=page.getByLabel('Destination temperature (°C)',{exact:true});
+ await temperature.fill('');await expect(temperature).toHaveValue('');
+ await temperature.pressSequentially('-4');await expect(temperature).toHaveValue('-4');
+ await temperature.press('Tab');await expect(temperature).toHaveValue('-4');
+ await temperature.fill('');await temperature.pressSequentially('8');await expect(temperature).toHaveValue('8');
+ await temperature.fill('18');await temperature.press('Tab');
+ // An invalid intermediate value is kept while the field is in focus, and
+ // clamped only on blur; a valid single-digit luggage cap works normally.
+ const cap=page.getByLabel('Maximum garments',{exact:true});
+ await cap.fill('');await expect(cap).toHaveValue('');
+ await cap.pressSequentially('1');await expect(cap).toHaveValue('1');
+ await cap.pressSequentially('2');await expect(cap).toHaveValue('12');
+ await cap.fill('');await cap.press('Tab');await expect(cap).toHaveValue('12');
+ await cap.fill('1');await expect(cap).toHaveValue('1');await cap.press('Tab');await expect(cap).toHaveValue('3');
+ await cap.fill('');await cap.pressSequentially('3');await expect(cap).toHaveValue('3');
  // Choose fixed garments by their photo/name, with a firm shared luggage cap.
- await page.getByLabel('Maximum garments',{exact:true}).fill('3');
  await page.getByRole('button',{name:'Choose clothing',exact:true}).click();
  const picker=page.getByRole('dialog',{name:'Choose mandatory clothing'});
  await expect(picker).toBeVisible();
