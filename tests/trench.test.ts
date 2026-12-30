@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,kinds,newItem,normalizeGarmentType,normalizeWardrobeTypes,type Item} from '../src/model.ts';
 import {generate} from '../src/scoring.ts';
+import {upperIdentity} from '../src/diversity.ts';
 import {weatherEligibleStack,winterShell,weatherEligibleItem,estimateTrenchWarmth} from '../src/climate.ts';
 import {canLayer,buildLayerStacks} from '../src/layering.ts';
 import {recipes,recipeCoverage} from '../src/lookbook.ts';
@@ -33,7 +34,8 @@ test('trench outfits favor real long bottoms, varied bases and detailed wear ins
  assert.ok(outfits.length>=2);
  assert.ok(outfits.every(o=>o.pieces?.some(p=>p.id===trench.id&&p.role==='Outer layer'&&p.wear?.includes('natural waist'))));
  assert.ok(outfits.every(o=>[shorts,joggers,cargos,sandals].every(i=>!o.ids.includes(i.id))));
- assert.equal(new Set(outfits.map(o=>o.pieces?.find(p=>p.role==='Base')?.id)).size,outfits.length);
+ assert.ok(new Set(outfits.map(o=>o.pieces?.find(p=>p.role==='Base')?.id)).size>=2);
+ assert.equal(new Set(outfits.map(o=>upperIdentity(o,new Map(state.items.map(i=>[i.id,i]))))).size,outfits.length);
  assert.ok(generate(state,'Casual','Minimalist',18,12,trench.id).length);
  assert.deepEqual(generate(state,'Gym','Athleisure',18,12,trench.id),[]);
 });

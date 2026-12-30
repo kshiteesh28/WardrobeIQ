@@ -2,7 +2,7 @@ import {isThermalTop,isThermalPants,formalityScore,baseKind,baseColors, colorFam
 import {colorHarmony,patternHarmony,patternStrength,textureHarmony,silhouette,contextScore,visualStyle,visualPair,preference,itemTaste,mean,fashionScore,referenceSimilarity} from './fashion.ts';
 import {styles,resolveStyle} from './styles.ts';
 import {weatherEligibleItem} from './climate.ts';
-import {baseIdentity,distinctLooks,similarLook,visibleIdentity} from './diversity.ts';
+import {distinctLooks,upperIdentity} from './diversity.ts';
 import {buildLayerStacks,canLayer,layerQuality,layerReason,outfitPieces} from './layering.ts';
 import {trenchCompatible,trenchFit} from './trench.ts';
 import {pieceMatch,recipeMatch,type Recipe} from './lookbook.ts';
@@ -17,7 +17,7 @@ export function colorScore(a:number,b:number){return native?native._color_score(
 export function pairScore(a:Item,b:Item){return clamp(Math.round(.60*colorHarmony(a,b)+.25*patternHarmony(a,b)+.15*textureHarmony(a,b)-4*Math.abs(formalityScore(a)-formalityScore(b))))}
 export const targetFormal:Record<Occasion,number>={Campus:1,Casual:1,'Smart casual':3,Interview:4,Business:3,Date:3,'Coffee date':2,'Dinner date':3,Party:3,Nightclub:2,Formal:4,Travel:1,Outdoor:1,Gym:0};
 export function rankScore(c:number,f:number,t:number,w:number,temp:number,s:number,p:number,fresh:number,proportion:number){if(native)return native._outfit_score(c,f,t,w,temp,s,p,fresh,proportion);const target=temp<0?10:temp<8?8:temp<15?6:temp<23?4:2;return clamp(Math.round(.3*c+.2*Math.max(0,100-22*Math.abs(f-t))+.2*Math.max(0,100-16*Math.abs(w-target))+.12*s+.08*p+.05*fresh+.05*proportion))}
-type PackingConstraint={fixed:ReadonlySet<string>;max:number};
+type PackingConstraint={fixed:ReadonlySet<string>;max:number;reserveDiversity?:boolean};
 export function generate(state:State,occasion:Occasion,styleName:string,temp:number,limit=12,required?:string,recipe?:Recipe,reference?:Inspiration,layering:LayeringMode='Auto',raw=false,indoorFootwear=false,pack?:PackingConstraint):Outfit[]{
  const style=styles.find(s=>s.name===resolveStyle(styleName,occasion,temp))||styles[1];
  const fixed=pack?.fixed;
@@ -92,12 +92,19 @@ export function generate(state:State,occasion:Occasion,styleName:string,temp:num
  }
  const sorted=result.sort((a,b)=>b.score-a.score||a.ids.join().localeCompare(b.ids.join()));
  if(raw){
-  if(!fixed?.size)return sorted.slice(0,limit);
+  // Keep representatives of lower-ranked upper stacks for capsule search; large numbers of pant/shoe permutations must not crowd them out.
+  const diverse:Outfit[]=[];
+  if(pack?.reserveDiversity){
+   const seen=new Map<string,number>();
+   const index=new Map(state.items.map(i=>[i.id,i]));
+   for(const o of sorted){const key=upperIdentity(o,index),count=seen.get(key)||0;if(count>=3)continue;seen.set(key,count+1);diverse.push(o);if(diverse.length>=limit)break;}
+  }
+  if(!fixed?.size)return [...new Set([...sorted.slice(0,limit),...diverse])];
   // Reserve high quality candidates for each fixed garment, including less common
   // pieces that could otherwise disappear from the bounded top-score list.
   const count=(o:Outfit)=>o.ids.filter(id=>fixed.has(id)).length;
   const preferred=[...sorted].sort((a,b)=>count(b)-count(a)||b.score-a.score);
-  const kept=new Set([...sorted.slice(0,Math.ceil(limit/2)),...preferred.slice(0,limit)]);
+  const kept=new Set([...sorted.slice(0,Math.ceil(limit/2)),...preferred.slice(0,limit),...diverse]);
   for(const id of fixed)for(const o of preferred.filter(o=>o.ids.includes(id)).slice(0,Math.min(60,limit)))kept.add(o);
   return [...kept].sort((a,b)=>count(b)-count(a)||b.score-a.score);
  }
@@ -112,21 +119,23 @@ export function packing(state:State,days:number,occasion:Occasion|Occasion[],sty
  const mandatory=state.items.filter(i=>fixed.has(i.id));
  // Never silently remove a fixed garment, even if the user reduces the cap.
  if(fixed.size>max)return {outfits:[],items:mandatory,pool:[],covered:[],target,mandatory,unusedMandatory:mandatory,overLimit:true};
- const pack=fixed.size?{fixed,max}:undefined;
+ const pack={fixed,max,reserveDiversity:true};
  const pools=new Map(selected.map(o=>[o,generate(state,o,style,temp,450,undefined,undefined,undefined,'Auto',true,false,pack).filter(x=>x.score>=55&&!x.missing.length&&x.ids.length<=max&&(!['Smart casual','Dinner date','Business','Formal','Interview'].includes(o)||!x.ids.some(id=>['Shorts','Joggers','Cargo pants'].includes(index.get(id)?.kind||''))))]));
  type Plan={outfits:Outfit[];bag:Set<string>;value:number;usedFixed:Set<string>;fixedUses:number};
  const extend=(plan:Plan,o:Outfit):Plan=>{
   const used=o.ids.filter(id=>fixed.has(id));
   return {outfits:[...plan.outfits,o],bag:new Set([...plan.bag,...o.ids]),value:plan.value+o.score,usedFixed:new Set([...plan.usedFixed,...used]),fixedUses:plan.fixedUses+used.length};
  };
- const fits=(plan:Plan,o:Outfit)=>new Set([...plan.bag,...o.ids]).size<=max&&!plan.outfits.some(p=>visibleIdentity(p)===visibleIdentity(o)||(p.occasion===o.occasion&&(baseIdentity(p,index)===baseIdentity(o,index)||similarLook(p,o,index))));
+ const upperKeys=new Map([...pools.values()].flat().map(o=>[o,upperIdentity(o,index)]));
+ const upper=(o:Outfit)=>upperKeys.get(o)||upperIdentity(o,index);
+ const fits=(plan:Plan,o:Outfit)=>new Set([...plan.bag,...o.ids]).size<=max&&!plan.outfits.some(p=>upper(p)===upper(o));
  const priority=(a:Plan,b:Plan)=>b.outfits.length-a.outfits.length||b.usedFixed.size-a.usedFixed.size||b.fixedUses-a.fixedUses||a.bag.size-b.bag.size||b.value-a.value;
  // Bounded search reserves capacity for every occasion rather than filling travel days first.
  let beam:Plan[]=[{outfits:[],bag:new Set(fixed),value:0,usedFixed:new Set(),fixedUses:0}];
  for(const o of [...selected].sort((a,b)=>pools.get(a)!.length-pools.get(b)!.length)){
   const expanded=beam.flatMap(plan=>[plan,...pools.get(o)!.filter(x=>fits(plan,x)).map(x=>extend(plan,x))]).sort(priority);
   const seen=new Set<string>();beam=[];
-  for(const plan of expanded){const key=[...plan.bag].sort().join('|')+';'+plan.outfits.map(x=>x.occasion).sort().join('|')+';'+[...plan.usedFixed].sort().join('|');if(seen.has(key))continue;seen.add(key);beam.push(plan);if(beam.length===24)break}
+  for(const plan of expanded){const key=[...plan.bag].sort().join('|')+';'+plan.outfits.map(x=>x.occasion+':'+upper(x)).sort().join('|')+';'+[...plan.usedFixed].sort().join('|');if(seen.has(key))continue;seen.add(key);beam.push(plan);if(beam.length===24)break}
  }
  let plan=beam[0];
  const all=[...pools.values()].flat();
@@ -140,7 +149,7 @@ export function packing(state:State,days:number,occasion:Occasion|Occasion[],sty
  const recommendations=selected.flatMap(o=>distinctLooks(available.filter(x=>x.occasion===o),packedItems,60));
  const outfits=plan.outfits.map(o=>distinctLooks([o,...available.filter(x=>x.occasion===o.occasion)],packedItems,1)[0]);
  const keys=new Set(outfits.map(o=>o.occasion+'|'+o.ids.join('|')));
- return {outfits,items:packedItems,pool:[...outfits,...recommendations.filter(o=>!keys.has(o.occasion+'|'+o.ids.join('|'))&&!outfits.some(x=>visibleIdentity(x)===visibleIdentity(o)||(x.occasion===o.occasion&&(baseIdentity(x,index)===baseIdentity(o,index)||similarLook(x,o,index)))))],covered:selected.filter(o=>outfits.some(x=>x.occasion===o)),target,mandatory,unusedMandatory:mandatory.filter(i=>!plan.usedFixed.has(i.id)),overLimit:false};
+ return {outfits,items:packedItems,pool:[...outfits,...recommendations.filter(o=>!keys.has(o.occasion+'|'+o.ids.join('|'))&&!outfits.some(x=>upper(x)===upper(o)))],covered:selected.filter(o=>outfits.some(x=>x.occasion===o)),target,mandatory,unusedMandatory:mandatory.filter(i=>!plan.usedFixed.has(i.id)),overLimit:false};
 }
 export function purchase(state:State,item:Item,occasion:Occasion,style:string,temp:number){
  const before=generate(state,occasion,style,temp,3000,undefined,undefined,undefined,'Auto',true).filter(o=>o.score>=70&&!o.missing.length);const after=generate({...state,items:[...state.items,item]},occasion,style,temp,3000,item.id,undefined,undefined,'Auto',true).filter(o=>o.score>=70&&!o.missing.length);

@@ -2,19 +2,20 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialRotation,rotate,nextCandidate,outfitKey,planningKey,replaceSlot} from '../src/rotation.ts';
 import {generate,packing,garmentEdits} from '../src/scoring.ts';
-import {baseIdentity,visibleIdentity} from '../src/diversity.ts';
+import {baseIdentity,upperIdentity,visibleIdentity,distinctLooks} from '../src/diversity.ts';
 import {initialState,newItem,type Item,type Outfit,type Occasion} from '../src/model.ts';
 import {automaticStyle} from '../src/styles.ts';
 const garment=(category:Item['category'],kind:string,color:Item['color'],formal=2)=>({...newItem(category),kind,color,formal,name:color+' '+kind});
 const items=[garment('Top','Full-sleeve shirt','Cream',3),garment('Top','Polo','Burgundy'),garment('Top','T-shirt','Black',1),garment('Top','Sweatshirt','Coffee',1),garment('Top','Half-sleeve shirt','Navy'),garment('Bottom','Chinos','Moss'),garment('Bottom','Trousers','Slate',3),garment('Bottom','Jeans','Black',1),garment('Shoes','Sneakers','Beige'),garment('Shoes','Dress shoes','Brown',3),garment('Outerwear','Overshirt','Taupe')];
 const state={...initialState(),items};
-test('new cards use different bases; same-base alternatives are real scored outfits',()=>{
+test('new cards use distinct upper stacks; lower-body alternatives are real scored outfits',()=>{
  const raw=generate(state,'Casual',automaticStyle,18,3000,undefined,undefined,undefined,'Auto',true);
  const ranked=generate(state,'Casual',automaticStyle,18,60);
  const index=new Map(items.map(i=>[i.id,i]));
- assert.equal(new Set(ranked.map(o=>baseIdentity(o,index))).size,ranked.length);
+ assert.equal(new Set(ranked.map(o=>upperIdentity(o,index))).size,ranked.length);
+ assert.ok(new Set(ranked.map(o=>baseIdentity(o,index))).size>=2);
  assert.ok(ranked.some(o=>o.alternateLooks?.length));
- for(const o of ranked)for(const a of o.alternateLooks||[]){assert.equal(baseIdentity(a,index),baseIdentity(o,index));assert.notEqual(visibleIdentity(a),visibleIdentity(o));assert.ok(raw.some(r=>outfitKey(r)===outfitKey(a)&&r.score===a.score))}
+ for(const o of ranked)for(const a of o.alternateLooks||[]){assert.equal(upperIdentity(a,index),upperIdentity(o,index));assert.notEqual(visibleIdentity(a),visibleIdentity(o));assert.ok(raw.some(r=>outfitKey(r)===outfitKey(a)&&r.score===a.score))}
 });
 test('next option preserves other cards and never recycles a dismissed look',()=>{
  const pool=generate(state,'Casual',automaticStyle,18,60);assert.ok(pool.length>=4);
@@ -27,7 +28,7 @@ test('packing prioritizes multiple occasions under a shared cap and replacement 
  const occasions:Occasion[]=['Travel','Party','Smart casual','Coffee date','Dinner date'];
  const pack=packing(state,3,occasions,automaticStyle,18,8);
  assert.equal(pack.covered.length,occasions.length);assert.equal(pack.target,5);assert.ok(pack.items.length<=8);
- assert.equal(new Set(pack.outfits.map(visibleIdentity)).size,pack.outfits.length);
+ assert.equal(new Set(pack.outfits.map(o=>upperIdentity(o,new Map(items.map(i=>[i.id,i]))))).size,pack.outfits.length);
  assert.ok(pack.pool.every(o=>o.ids.every(id=>pack.items.some(i=>i.id===id))));
  const tight=packing(state,3,occasions,automaticStyle,18,3);
  assert.ok(tight.items.length<=3);assert.ok(tight.covered.length<occasions.length);
@@ -95,4 +96,48 @@ test('optional layer is removable only if the remaining outfit is valid',()=>{
  const edits=garmentEdits(state,layered,mid.id,18,items.map(i=>i.id));
  assert.ok(edits.removal);assert.deepEqual(new Set(edits.removal.ids),new Set(layered.ids.filter(id=>id!==mid.id)));
  assert.equal(garmentEdits(state,layered,mid.id,0,items.map(i=>i.id)).removal,undefined);
+});
+
+test('one upper combination is one card regardless of pants, shoes or occasion; new tops may reuse pants',()=>{
+ const [shirt,polo,tee,,,,,jeans,sneakers,dressShoes,outer]=items;
+ const chinos=items[5];
+ const twin={...shirt,id:'equivalent-shirt'};
+ const index=new Map([...items,twin].map(i=>[i.id,i]));
+ const look=(top:Item,bottom:Item,shoe:Item,occasion:Occasion='Casual',layer?:Item):Outfit=>({
+  ids:[top.id,...(layer?[layer.id]:[]),bottom.id,shoe.id],pieces:[{id:top.id,role:'Base',wear:'Wear as base'},...(layer?[{id:layer.id,role:'Outer layer' as const,wear:'Wear open'}]:[]),{id:bottom.id,role:'Bottom',wear:'Clean hem'},{id:shoe.id,role:'Shoes',wear:'Keep clean'}],score:88,style:'Smart casual',occasion,reasons:[],missing:[]
+ });
+ const first=look(shirt,jeans,sneakers),pantsOnly=look(shirt,chinos,sneakers),shoesOnly=look(shirt,jeans,dressShoes),crossOccasion=look(shirt,chinos,dressShoes,'Party'),sameShirt=look(twin,jeans,sneakers);
+ const differentTop=look(polo,jeans,sneakers),layered=look(shirt,jeans,sneakers,'Casual',outer),last=look(tee,jeans,sneakers);
+ const pool=[first,pantsOnly,shoesOnly,crossOccasion,sameShirt,differentTop,layered,last];
+ const ranked=distinctLooks(pool,[...items,twin],20);
+ assert.equal(ranked.length,4);
+ assert.ok(ranked.some(o=>o.ids.includes(polo.id)&&o.ids.includes(jeans.id)));
+ assert.ok(ranked.some(o=>o.ids.includes(shirt.id)&&o.ids.includes(outer.id)));
+ const printA={...shirt,id:'pattern-a',pattern:'Graphic' as const},printB={...printA,id:'pattern-b'};
+ assert.notEqual(upperIdentity(look(printA,jeans,sneakers),new Map([[printA.id,printA]])),upperIdentity(look(printB,jeans,sneakers),new Map([[printB.id,printB]])));
+ const main=ranked.find(o=>outfitKey(o)===outfitKey(first))!;
+ assert.ok(main.alternatives?.some(a=>a.fromId===jeans.id&&a.toId===chinos.id));
+ // Automatic rotation rejects both displayed and previously dismissed upper stacks.
+ const rotation=initialRotation(pool,2,index);
+ assert.deepEqual(rotation.slots,[outfitKey(first),outfitKey(differentTop)]);
+ const next=rotate(pool,rotation,0,undefined,index);
+ assert.equal(next.slots[0],outfitKey(layered));
+ assert.notEqual(nextCandidate(pool,next,0,undefined,index),pantsOnly);
+ assert.equal(nextCandidate(pool,next,0,undefined,index),last);
+ // Explicit pants/shoe substitutions are allowed on the current card, but not a duplicate of a neighbor.
+ assert.equal(replaceSlot(pool,rotation,0,pantsOnly,index).slots[0],outfitKey(pantsOnly));
+ assert.equal(replaceSlot(pool,rotation,1,pantsOnly,index),rotation);
+});
+test('packing never inflates occasion coverage with pants-only variants of a single top',()=>{
+ const s={...state,items:[items[2],items[5],items[6],items[7],items[8],items[9]]};
+ const p=packing(s,5,['Travel','Casual','Coffee date'],automaticStyle,23,6);
+ assert.equal(p.outfits.length,1);
+ assert.equal(p.covered.length,1);
+ assert.equal(p.target,5);
+ assert.ok(p.pool.every(o=>o.ids.every(id=>p.items.some(i=>i.id===id))));
+ const two={...s,items:[...s.items,items[1]]};
+ const sameBottom=packing(two,2,['Travel','Casual'],automaticStyle,23,4,[items[7].id,items[8].id]);
+ assert.equal(sameBottom.outfits.length,2);
+ assert.ok(sameBottom.outfits.every(o=>o.ids.includes(items[7].id)));
+ assert.equal(new Set(sameBottom.outfits.map(o=>upperIdentity(o,new Map(two.items.map(i=>[i.id,i]))))).size,2);
 });

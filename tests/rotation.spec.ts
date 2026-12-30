@@ -13,12 +13,16 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  await page.reload();await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();
  await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Stylist',exact:true}).click();
  const cards=page.locator('.outfit-card');await expect(cards.nth(1)).toBeVisible();
+ const upperStacks=()=>cards.evaluateAll(nodes=>nodes.map(card=>Array.from(card.querySelectorAll('.outfit-instructions li')).filter(li=>['Base','Midlayer','Outer layer'].includes(li.querySelector('span')?.textContent||'')).map(li=>li.querySelector('strong')?.textContent).join('|')));
+ const expectUniqueUpperStacks=async()=>{const stacks=await upperStacks();expect(stacks.every(Boolean)).toBe(true);expect(new Set(stacks).size).toBe(stacks.length);};
+ await expectUniqueUpperStacks();
  const first=await cards.first().locator('canvas').getAttribute('aria-label'), second=await cards.nth(1).locator('canvas').getAttribute('aria-label');
  const open=async()=>{await cards.first().getByRole('button',{name:/View outfit details/}).click();return page.getByRole('dialog',{name:'Outfit details'})};
  let details=await open();
  await details.getByRole('button',{name:'Next option'}).click();
  await expect(cards.first().locator('canvas')).not.toHaveAttribute('aria-label',first!);
  await expect(cards.nth(1).locator('canvas')).toHaveAttribute('aria-label',second!);
+ await expectUniqueUpperStacks();
  // Feedback never replaces the current look or its neighboring card.
  const beforeLike=await cards.first().locator('canvas').getAttribute('aria-label');
  details=await open();
@@ -44,6 +48,7 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  await expect(page.getByRole('button',{name:'Travel',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByText('Occasions covered',{exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Your capsule'})).toBeVisible();
+ await expect(cards.first()).toBeVisible();await expectUniqueUpperStacks();
  // Clearing and typing each digit must not trigger an intermediate default.
  const days=page.getByLabel('Trip length (days)',{exact:true});
  await days.fill('');await expect(days).toHaveValue('');
