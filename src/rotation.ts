@@ -13,3 +13,15 @@ export function rotate(pool:Outfit[],rotation:Rotation,slot:number,eligible?:(ca
  const next=nextCandidate(pool,rotation,slot,eligible);if(!next)return rotation;
  return {slots:rotation.slots.map((key,i)=>i===slot?outfitKey(next):key),rejected:[...rotation.rejected,rotation.slots[slot]]};
 }
+
+// Ratings, saved outfits, wear logs and photo cutout updates do not invalidate
+// the current recommendations. Actual garment/profile edits do.
+export function planningKey(state:import('./model.ts').State){
+ return JSON.stringify([state.profile.height,state.profile.proportions,state.profile.style,state.items.map(({photo,cutout,imagePath,recognitionNote,...item})=>item)]);
+}
+export function replaceSlot(pool:Outfit[],rotation:Rotation,slot:number,next:Outfit):Rotation{
+ if(slot<0||slot>=rotation.slots.length)return rotation;
+ const key=outfitKey(next);
+ if(rotation.slots.some((id,i)=>i!==slot&&(id===key||pool.some(o=>outfitKey(o)===id&&visibleIdentity(o)===visibleIdentity(next)))))return rotation;
+ return {...rotation,slots:rotation.slots.map((id,i)=>i===slot?key:id),rejected:[...new Set([...rotation.rejected.filter(id=>id!==key),rotation.slots[slot]])].filter(id=>id!==key)};
+}
