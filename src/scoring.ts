@@ -148,3 +148,24 @@ export function purchase(state:State,item:Item,occasion:Occasion,style:string,te
  const similar=state.items.filter(i=>i.category===item.category&&i.kind===item.kind&&i.color===item.color).length;
  return {before:before.length,newCount:after.length,matches,similar,outfits:distinctLooks(after,[...state.items,item],60)};
 }
+
+// Validate single-piece edits against the same complete-outfit engine using
+// only the exact remaining garments. Never manufacture a swap or a score.
+export function garmentEdits(state:State,outfit:Outfit,fromId:string,temp:number,allowedIds:readonly string[],context:{recipe?:Recipe;reference?:Inspiration;layering?:LayeringMode;packing?:boolean;required?:string}={}){
+ const from=state.items.find(i=>i.id===fromId),piece=outfit.pieces?.find(p=>p.id===fromId);
+ if(!from||!piece||context.required===fromId)return {options:[] as {item:Item;outfit:Outfit}[],removal:undefined as Outfit|undefined};
+ const remaining=outfit.ids.filter(id=>id!==fromId),allowed=new Set(allowedIds);
+ const validate=(replacement?:Item)=>{
+  const ids=[...remaining,...(replacement?[replacement.id]:[])],set=new Set(ids);
+  const scoped={...state,items:state.items.filter(i=>set.has(i.id))};
+  if(scoped.items.length!==ids.length||scoped.items.some(i=>!i.available))return undefined;
+  const expected=outfit.pieces!.filter(p=>p.id!==fromId).map(p=>({id:p.id,role:p.role}));
+  if(replacement)expected.push({id:replacement.id,role:piece.role});
+  if(context.packing&&['Smart casual','Dinner date','Business','Formal','Interview'].includes(outfit.occasion)&&scoped.items.some(i=>['Shorts','Joggers','Cargo pants'].includes(i.kind)))return undefined;
+  const indoor=outfit.missing.includes('Insulated winter footwear for outdoor wear');
+  return generate(scoped,outfit.occasion,outfit.style,temp,300,replacement?.id||context.required,context.recipe,context.reference,context.layering||'Auto',true,indoor,{fixed:set,max:ids.length}).find(o=>o.score>=55&&o.missing.every(m=>outfit.missing.includes(m))&&o.ids.length===ids.length&&o.ids.every(id=>set.has(id))&&expected.every(p=>o.pieces?.some(x=>x.id===p.id&&x.role===p.role)));
+ };
+ const options=state.items.filter(i=>allowed.has(i.id)&&i.available&&!outfit.ids.includes(i.id)&&(i.category===from.category||['Midlayer','Outer layer'].includes(piece.role)&&['Top','Outerwear'].includes(i.category))).flatMap(item=>{const candidate=validate(item);return candidate?[{item,outfit:candidate}]:[]}).sort((a,b)=>b.outfit.score-a.outfit.score);
+ const removal=['Midlayer','Outer layer','Accessory','Thermal top','Thermal pants'].includes(piece.role)?validate():undefined;
+ return {options,removal};
+}
