@@ -125,3 +125,6 @@
 .packing-select-item.selected .packing-select-check{background:var(--olive);color:white;border-color:var(--olive)}
 .packing-picker-footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 @media(max-width:480px){.packing-select-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.packing-picker-filters{grid-template-columns:minmax(0,1fr) 105px}.packing-fixed-chip{max-width:100%}.packing-mandatory .section-head{flex-wrap:wrap}}
+.piece-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.piece-actions .btn{font-size:11px;min-height:29px;padding:5px 8px}
+.icon-btn[aria-pressed=true]{color:var(--olive);background:var(--line)}
