@@ -13,24 +13,29 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  await page.reload();await expect(page.getByRole('heading',{name:'Your style, refined.'})).toBeVisible();
  await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Stylist',exact:true}).click();
  const cards=page.locator('.outfit-card');await expect(cards.nth(1)).toBeVisible();
- const first=await cards.first().locator('.outfit-instructions').innerText(), second=await cards.nth(1).locator('.outfit-instructions').innerText();
- await cards.first().getByRole('button',{name:'Next option'}).click();
- await expect(cards.first().locator('.outfit-instructions')).not.toHaveText(first,{useInnerText:true});
- await expect(cards.nth(1).locator('.outfit-instructions')).toHaveText(second,{useInnerText:true});
+ const first=await cards.first().locator('canvas').getAttribute('aria-label'), second=await cards.nth(1).locator('canvas').getAttribute('aria-label');
+ const open=async()=>{await cards.first().getByRole('button',{name:/View outfit details/}).click();return page.getByRole('dialog',{name:'Outfit details'})};
+ let details=await open();
+ await details.getByRole('button',{name:'Next option'}).click();
+ await expect(cards.first().locator('canvas')).not.toHaveAttribute('aria-label',first!);
+ await expect(cards.nth(1).locator('canvas')).toHaveAttribute('aria-label',second!);
  // Feedback never replaces the current look or its neighboring card.
- const beforeLike=await cards.first().getByRole('img').getAttribute('aria-label');
- await cards.first().getByRole('button',{name:'Like outfit',exact:true}).click();
- await expect(cards.first().getByRole('img')).toHaveAttribute('aria-label',beforeLike!);
- await expect(cards.first().getByRole('button',{name:'Like outfit',exact:true})).toHaveAttribute('aria-pressed','true');
+ const beforeLike=await cards.first().locator('canvas').getAttribute('aria-label');
+ details=await open();
+ await details.getByRole('button',{name:'Like outfit',exact:true}).click();
+ await expect(cards.first().locator('canvas')).toHaveAttribute('aria-label',beforeLike!);
+ await expect(details.getByRole('button',{name:'Like outfit',exact:true})).toHaveAttribute('aria-pressed','true');
  // Choose a validated shoe swap without changing any of the other clothing.
- const shoe=cards.first().locator('.outfit-instructions li').filter({has:page.getByText('Shoes',{exact:true})});
+ const shoe=details.locator('.outfit-instructions li').filter({has:page.getByText('Shoes',{exact:true})});
  const oldShoe=await shoe.locator('strong').innerText();
  const otherShoe=oldShoe==='Beige Sneakers'?'Brown Dress shoes':'Beige Sneakers';
- const oldPieces=await cards.first().locator('.outfit-instructions li strong').allTextContents();
+ const oldPieces=await details.locator('.outfit-instructions li strong').allTextContents();
  await shoe.getByRole('button',{name:'Replace '+oldShoe,exact:true}).click();
  await page.getByRole('dialog',{name:'Replace '+oldShoe}).getByRole('button',{name:'Replace with '+otherShoe,exact:true}).click();
- await expect(cards.first().locator('.outfit-instructions li strong')).toHaveText(oldPieces.map(n=>n===oldShoe?otherShoe:n));
- await expect(cards.nth(1).locator('.outfit-instructions')).toHaveText(second,{useInnerText:true});
+ details=await open();
+ await expect(details.locator('.outfit-instructions li strong')).toHaveText(oldPieces.map(n=>n===oldShoe?otherShoe:n));
+ await details.getByRole('button',{name:'Close outfit details'}).click();
+ await expect(cards.nth(1).locator('canvas')).toHaveAttribute('aria-label',second!);
  if(isMobile)await page.getByRole('button',{name:'More',exact:true}).click();
  await page.locator('.sidebar').getByRole('button',{name:'Packing',exact:true}).click();
  for(const label of ['Party','Smart casual','Cafe / coffee','Restaurant / dinner']){
@@ -81,7 +86,9 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  await expect(page.locator('.outfit-card').first()).toBeVisible();
  const packedBoard=await page.locator('.outfit-card').first().getByRole('img').getAttribute('aria-label');
  const originalCapsule=await capsule.locator('article > strong').allTextContents();
- await page.locator('.outfit-card').first().getByRole('button',{name:'Like outfit',exact:true}).click();
+ details=await open();
+ await details.getByRole('button',{name:'Like outfit',exact:true}).click();
+ await details.getByRole('button',{name:'Close outfit details'}).click();
  await expect(page.locator('.outfit-card').first().getByRole('img')).toHaveAttribute('aria-label',packedBoard!);
  await expect(capsule.locator('article > strong')).toHaveText(originalCapsule);
  await page.getByRole('button',{name:'Replace capsule Beige Sneakers',exact:true}).click();

@@ -45,8 +45,16 @@ export function OutfitBoard({items,pieces}:{items:Item[];pieces?:OutfitPiece[]})
  const originals=visible.filter(p=>!cutoutImage(p.item)&&p.item.photo).length,missing=visible.filter(p=>!p.item.photo&&!cutoutImage(p.item)).length;
  return <figure className="outfit-board"><canvas ref={ref} width={layout.width} height={layout.height} role="img" aria-label={'Outfit board: '+visible.map(p=>p.item.name).join(', ')} style={{aspectRatio:layout.width+'/'+layout.height}}/>{!drawn&&<figcaption>Composing outfit…</figcaption>}{drawn&&(originals>0||missing>0)&&<figcaption>{originals>0?'Original photos shown until cutouts are ready. ':''}{missing>0?'Some garment photos are unavailable.':''}</figcaption>}</figure>
 }
-export function OutfitPresentation({items,pieces,onReplacePiece,onExcludePiece}:{items:Item[];pieces?:OutfitPiece[];onReplacePiece?:(item:Item)=>void;onExcludePiece?:(item:Item)=>void}){
+export function OutfitInstructions({items,pieces,onReplacePiece,onExcludePiece}:{items:Item[];pieces?:OutfitPiece[];onReplacePiece?:(item:Item)=>void;onExcludePiece?:(item:Item)=>void}){
  const visible=boardPieces(items,pieces),hidden=items.filter(i=>!visible.some(p=>p.item.id===i.id));
  const actions=(item:Item)=>(onReplacePiece||onExcludePiece)&&<div className="piece-actions">{onReplacePiece&&<button type="button" className="btn secondary compact" aria-label={'Replace '+item.name} onClick={()=>onReplacePiece(item)}>Replace</button>}{onExcludePiece&&<button type="button" className="btn secondary compact" aria-label={'Exclude '+item.name} onClick={()=>onExcludePiece(item)}>Exclude</button>}</div>;
- return <div className="outfit-presentation"><OutfitBoard items={items} pieces={pieces}/><div className="outfit-instructions"><h4>{pieces?.some(p=>p.wear)?'How to wear':'Outfit pieces'}</h4><ul>{visible.map(({item,role})=><li key={item.id}><span>{role}</span><strong>{item.name}</strong>{pieces?.find(p=>p.id===item.id)?.wear&&<p>{pieces.find(p=>p.id===item.id)?.wear}</p>}{actions(item)}</li>)}</ul>{hidden.length>0&&<div className="thermal-note"><strong>Hidden winter layers</strong><p>{hidden.map(i=>i.name).join(' + ')} — underneath the visible clothes.</p>{hidden.map(item=>(onReplacePiece||onExcludePiece)&&<div key={item.id}><strong>{item.name}</strong>{actions(item)}</div>)}</div>}</div></div>
+ return <div className="outfit-instructions"><h4>{pieces?.some(p=>p.wear)?'How to wear':'Outfit pieces'}</h4><ul>{visible.map(({item,role})=><li key={item.id}><span>{role}</span><strong>{item.name}</strong>{pieces?.find(p=>p.id===item.id)?.wear&&<p>{pieces.find(p=>p.id===item.id)?.wear}</p>}{actions(item)}</li>)}</ul>{hidden.length>0&&<div className="thermal-note"><strong>Hidden winter layers</strong><p>{hidden.map(i=>i.name).join(' + ')} — underneath the visible clothes.</p>{hidden.map(item=>(onReplacePiece||onExcludePiece)&&<div key={item.id}><strong>{item.name}</strong>{actions(item)}</div>)}</div>}</div>
+}
+
+export function OutfitPresentation({items,pieces}:{items:Item[];pieces?:OutfitPiece[]}){
+ return <div className="outfit-presentation"><OutfitBoard items={items} pieces={pieces}/><OutfitInstructions items={items} pieces={pieces}/></div>
+}
+export function outfitPhotoNote(items:Item[],pieces?:OutfitPiece[]){
+ const visible=boardPieces(items,pieces);
+ return [visible.some(p=>!cutoutImage(p.item)&&p.item.photo)?'Original photos shown until cutouts are ready.':'',visible.some(p=>!p.item.photo&&!cutoutImage(p.item))?'Some garment photos are unavailable.':''].filter(Boolean).join(' ');
 }

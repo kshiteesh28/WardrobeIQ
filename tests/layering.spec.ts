@@ -32,7 +32,10 @@ test('stylist can layer two existing tops and show the wearing order',async({pag
  const board=first.getByRole('img',{name:/Outfit board: Black T-shirt, White polka-dot shirt, Black jeans, (Black|White) sneakers/});
  await expect(board).toBeVisible();
  await expect(first.locator('canvas')).toHaveCount(1);
- const instructions=first.locator('.outfit-instructions');
+ await expect(first.locator('.outfit-instructions')).toBeHidden();
+ await first.getByRole('button',{name:/View outfit details/}).click();
+ const details=page.getByRole('dialog',{name:'Outfit details'});
+ const instructions=details.locator('.outfit-instructions');
  const base=instructions.locator('li').filter({hasText:'Black T-shirt'});
  const mid=instructions.locator('li').filter({hasText:'White polka-dot shirt'});
  await expect(base.getByText('Base',{exact:true})).toBeVisible();
@@ -44,6 +47,7 @@ test('stylist can layer two existing tops and show the wearing order',async({pag
  await first.getByText('Alternative pieces (one swap at a time)').click();
  await expect(first.getByText(/Instead of .* sneakers:/)).toBeVisible();
  await expect(first.getByText('Midlayer',{exact:true})).toBeVisible();
+ await details.getByRole('button',{name:'Close outfit details'}).click();
  await page.getByRole('combobox',{name:'Layering',exact:true}).selectOption('Minimal layers');
  await expect(page.locator('.outfit-card').first()).toBeVisible();
  await expect(page.locator('.outfit-card').filter({has:page.locator('.outfit-instructions').getByText('Black T-shirt',{exact:true})}).filter({has:page.locator('.outfit-instructions').getByText('White polka-dot shirt',{exact:true})})).toHaveCount(0);
