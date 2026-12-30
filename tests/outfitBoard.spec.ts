@@ -19,9 +19,17 @@ test('combined outfit board, automatic cutout and photo recapture checklist',asy
  await expect(page.getByText(/Low resolution — Use the camera/)).toBeVisible();
  await expect(page.getByRole('button',{name:'Replace photo'})).toBeVisible();
  await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Stylist',exact:true}).click();
- const card=page.locator('.outfit-card').filter({hasText:'Tuck in'}).last();
+ const card=page.locator('.outfit-card').last();
  await expect(card.getByRole('img',{name:'Outfit board: Olive shirt, Black jeans, White sneakers'})).toBeVisible();
- await expect(card.locator('canvas')).toHaveCount(1);await expect(card.getByText('Tuck in',{exact:true})).toBeVisible();
+ await expect(card.locator('canvas')).toHaveCount(1);
+ await expect(card.locator('.outfit-preview-score')).toHaveText('90/100');
+ await expect(card.locator('.outfit-instructions')).toBeHidden();
+ await expect(card.getByRole('button',{name:'Save',exact:true})).toHaveCount(0);
+ await card.getByRole('button',{name:/View outfit details/}).click();
+ const details=page.getByRole('dialog',{name:'Outfit details'});
+ await expect(details.getByText('Tuck in',{exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');await expect(details).toHaveCount(0);
+ await expect(card.locator('.outfit-instructions')).toBeHidden();
  await expect(card.locator('.garment-visual')).toHaveCount(0);
  // Rejecting an uncertain cutout keeps its source photo and garment available.
  if(isMobile)await page.locator('.mobile-nav').getByRole('button',{name:'More',exact:true}).click();
@@ -32,5 +40,5 @@ test('combined outfit board, automatic cutout and photo recapture checklist',asy
  await expect(page.getByRole('button',{name:'Use original',exact:true})).toHaveCount(0);
  await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Stylist',exact:true}).click();
  await expect(card.getByRole('img',{name:'Outfit board: Olive shirt, Black jeans, White sneakers'})).toBeVisible();
- await expect(card.getByText(/Original photos shown/)).toBeVisible();
+ await card.getByRole('button',{name:/View outfit details/}).click();await expect(details.getByText(/Original photos shown/)).toBeVisible();await details.getByRole('button',{name:'Close outfit details'}).click();
 });
