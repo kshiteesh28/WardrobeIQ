@@ -17,6 +17,20 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  await cards.first().getByRole('button',{name:'Next option'}).click();
  await expect(cards.first().locator('.outfit-instructions')).not.toHaveText(first,{useInnerText:true});
  await expect(cards.nth(1).locator('.outfit-instructions')).toHaveText(second,{useInnerText:true});
+ // Feedback never replaces the current look or its neighboring card.
+ const beforeLike=await cards.first().getByRole('img').getAttribute('aria-label');
+ await cards.first().getByRole('button',{name:'Like outfit'}).click();
+ await expect(cards.first().getByRole('img')).toHaveAttribute('aria-label',beforeLike!);
+ await expect(cards.first().getByRole('button',{name:'Like outfit'})).toHaveAttribute('aria-pressed','true');
+ // Choose a validated shoe swap without changing any of the other clothing.
+ const shoe=cards.first().locator('.outfit-instructions li').filter({has:page.getByText('Shoes',{exact:true})});
+ const oldShoe=await shoe.locator('strong').innerText();
+ const otherShoe=oldShoe==='Beige Sneakers'?'Brown Dress shoes':'Beige Sneakers';
+ const oldPieces=await cards.first().locator('.outfit-instructions li strong').allTextContents();
+ await shoe.getByRole('button',{name:'Replace '+oldShoe,exact:true}).click();
+ await page.getByRole('dialog',{name:'Replace '+oldShoe}).getByRole('button',{name:'Replace with '+otherShoe,exact:true}).click();
+ await expect(cards.first().locator('.outfit-instructions li strong')).toHaveText(oldPieces.map(n=>n===oldShoe?otherShoe:n));
+ await expect(cards.nth(1).locator('.outfit-instructions')).toHaveText(second,{useInnerText:true});
  if(isMobile)await page.getByRole('button',{name:'More',exact:true}).click();
  await page.locator('.sidebar').getByRole('button',{name:'Packing',exact:true}).click();
  for(const label of ['Party','Smart casual','Cafe / coffee','Restaurant / dinner']){
@@ -65,8 +79,21 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  await expect(capsule.locator('.packing-required')).toHaveCount(3);
  for(const label of ['Cream Full-sleeve shirt','Black Jeans','Beige Sneakers'])await expect(capsule.getByText(label,{exact:true})).toBeVisible();
  await expect(page.locator('.outfit-card').first()).toBeVisible();
+ const packedBoard=await page.locator('.outfit-card').first().getByRole('img').getAttribute('aria-label');
+ const originalCapsule=await capsule.locator('article > strong').allTextContents();
+ await page.locator('.outfit-card').first().getByRole('button',{name:'Like outfit'}).click();
+ await expect(page.locator('.outfit-card').first().getByRole('img')).toHaveAttribute('aria-label',packedBoard!);
+ await expect(capsule.locator('article > strong')).toHaveText(originalCapsule);
+ await page.getByRole('button',{name:'Replace capsule Beige Sneakers',exact:true}).click();
+ await page.getByRole('dialog',{name:'Replace Beige Sneakers'}).getByRole('button',{name:'Replace with Brown Dress shoes',exact:true}).click();
+ await expect(capsule.getByText('Brown Dress shoes',{exact:true})).toBeVisible();
+ await expect(capsule.getByText('Beige Sneakers',{exact:true})).toHaveCount(0);
+ await expect(capsule.locator('.packing-required')).toHaveCount(3);
+ await page.getByRole('button',{name:'Exclude capsule Brown Dress shoes',exact:true}).click();
+ await expect(capsule.getByText('Brown Dress shoes',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Restore excluded clothing',exact:true}).click();
  await page.getByRole('button',{name:'Remove mandatory Black Jeans',exact:true}).click();
- await expect(capsule.locator('.packing-required')).toHaveCount(2);
+ await expect(capsule.locator('.packing-required')).toHaveCount(1);
  await page.getByRole('button',{name:'Edit selection',exact:true}).click();
  await picker.getByRole('button',{name:'Clear selection',exact:true}).click();
  await picker.getByRole('button',{name:'Apply selection'}).click();
