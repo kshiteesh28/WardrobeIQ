@@ -22,9 +22,9 @@ test('stylist can layer two existing tops and show the wearing order',async({pag
  const temperature=page.getByLabel('Temperature (°C)',{exact:true});
  await temperature.fill('');await expect(temperature).toHaveValue('');
  await temperature.pressSequentially('-5');await expect(temperature).toHaveValue('-5');
- await expect(page.getByText(/Styling for -5°C/)).toBeVisible();
+ await expect(page.getByText(/Manual outfit temperature: -5°C/)).toBeVisible();
  await temperature.fill('');await temperature.pressSequentially('6');await expect(temperature).toHaveValue('6');
- await expect(page.getByText(/Styling for 6°C/)).toBeVisible();
+ await expect(page.getByText(/Manual outfit temperature: 6°C/)).toBeVisible();
  await temperature.fill('20');
  await page.getByRole('combobox',{name:'Layering',exact:true}).selectOption('Layered');
  await expect(page.locator('.outfit-card')).toHaveCount(1);
