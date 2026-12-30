@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialRotation,rotate,nextCandidate,outfitKey} from '../src/rotation.ts';
-import {generate,packing} from '../src/scoring.ts';
+import {initialRotation,rotate,nextCandidate,outfitKey,planningKey,replaceSlot} from '../src/rotation.ts';
+import {generate,packing,garmentEdits} from '../src/scoring.ts';
 import {baseIdentity,visibleIdentity} from '../src/diversity.ts';
 import {initialState,newItem,type Item,type Outfit,type Occasion} from '../src/model.ts';
 import {automaticStyle} from '../src/styles.ts';
@@ -63,4 +63,34 @@ test('over-cap mandatory selection is explicit, never silently drops pins; dupli
  const trip=packing({...state,items:[unavailable,...items.slice(1)]},3,'Travel',automaticStyle,18,5,[unavailable.id]);
  assert.ok(trip.items.some(i=>i.id===unavailable.id));assert.ok(trip.unusedMandatory.some(i=>i.id===unavailable.id));
  assert.ok(trip.outfits.every(o=>!o.ids.includes(unavailable.id)));
+});
+
+test('preference learning and photo hydration do not invalidate active plan; wardrobe changes do',()=>{
+ const key=planningKey(state);
+ const changed={...state,feedback:{'Smart casual':4},taste:{foo:1},items:state.items.map(i=>({...i,photo:'new photo',imagePath:'remote',recognitionNote:'updated'}))};
+ assert.equal(planningKey(changed),key);
+ assert.notEqual(planningKey({...state,items:state.items.map((i,n)=>n===0?{...i,available:false}:i)}),key);
+});
+test('single-piece edits preserve every other garment and role and honor allowed capsule',()=>{
+ const look=generate(state,'Casual',automaticStyle,18,60).find(o=>o.ids.includes(items[8].id));
+ assert.ok(look);
+ const options=garmentEdits(state,look,items[8].id,18,items.map(i=>i.id));
+ const swap=options.options.find(e=>e.item.id===items[9].id);
+ assert.ok(swap);
+ assert.deepEqual(new Set(swap.outfit.ids),new Set(look.ids.map(id=>id===items[8].id?items[9].id:id)));
+ assert.ok(look.pieces?.filter(p=>p.id!==items[8].id).every(p=>swap.outfit.pieces?.some(n=>n.id===p.id&&n.role===p.role)));
+ assert.equal(options.removal,undefined);
+ assert.equal(garmentEdits(state,look,items[8].id,18,look.ids,{packing:true}).options.length,0);
+ const pool=[look,...generate(state,'Casual',automaticStyle,18,60).filter(o=>visibleIdentity(o)!==visibleIdentity(look))];
+ const rotation=initialRotation(pool,2),edited=replaceSlot(pool,rotation,0,swap.outfit);
+ assert.equal(edited.slots[0],outfitKey(swap.outfit));assert.equal(edited.slots[1],rotation.slots[1]);
+ assert.ok(edited.rejected.includes(outfitKey(look)));
+});
+test('optional layer is removable only if the remaining outfit is valid',()=>{
+ const layered=generate(state,'Casual',automaticStyle,18,300,undefined,undefined,undefined,'Auto',true).find(o=>o.pieces?.some(p=>p.role==='Midlayer')&&o.ids.length===4);
+ assert.ok(layered);
+ const mid=layered.pieces!.find(p=>p.role==='Midlayer')!;
+ const edits=garmentEdits(state,layered,mid.id,18,items.map(i=>i.id));
+ assert.ok(edits.removal);assert.deepEqual(new Set(edits.removal.ids),new Set(layered.ids.filter(id=>id!==mid.id)));
+ assert.equal(garmentEdits(state,layered,mid.id,0,items.map(i=>i.id)).removal,undefined);
 });
