@@ -69,7 +69,7 @@ test('preference learning and photo hydration do not invalidate active plan; war
  const key=planningKey(state);
  const changed={...state,feedback:{'Smart casual':4},taste:{foo:1},items:state.items.map(i=>({...i,photo:'new photo',imagePath:'remote',recognitionNote:'updated'}))};
  assert.equal(planningKey(changed),key);
- const roundTrip={...changed,items:changed.items.slice().reverse().map(i=>Object.fromEntries(Object.entries(i).reverse()) as Item)};
+ const roundTrip={...changed,items:changed.items.slice().reverse().map(i=>Object.fromEntries(Object.entries(i).reverse()) as unknown as Item)};
  assert.equal(planningKey(roundTrip),key);
  assert.notEqual(planningKey({...state,items:state.items.map((i,n)=>n===0?{...i,available:false}:i)}),key);
 });
