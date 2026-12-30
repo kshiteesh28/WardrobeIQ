@@ -23,6 +23,9 @@ test('combined outfit board, automatic cutout and photo recapture checklist',asy
  await expect(card.getByRole('img',{name:'Outfit board: Olive shirt, Black jeans, White sneakers'})).toBeVisible();
  await expect(card.locator('canvas')).toHaveCount(1);
  await expect(card.locator('.outfit-preview-score')).toHaveText('90/100');
+ await expect(card.locator('.outfit-preview-category')).toHaveText('Casual');
+ await expect(card.locator('.outfit-preview-category')).toBeVisible();
+ await expect(card.getByRole('button',{name:/View outfit details · Casual/})).toBeVisible();
  await expect(card.locator('.outfit-instructions')).toBeHidden();
  await expect(card.getByRole('button',{name:'Save',exact:true})).toHaveCount(0);
  await card.getByRole('button',{name:/View outfit details/}).click();

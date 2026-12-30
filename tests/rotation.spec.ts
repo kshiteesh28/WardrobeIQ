@@ -84,7 +84,11 @@ test('next outfit preserves neighboring cards; packing supports several occasion
  await expect(capsule.locator('.packing-required')).toHaveCount(3);
  for(const label of ['Cream Full-sleeve shirt','Black Jeans','Beige Sneakers'])await expect(capsule.getByText(label,{exact:true})).toBeVisible();
  await expect(page.locator('.outfit-card').first()).toBeVisible();
- const packedBoard=await page.locator('.outfit-card').first().getByRole('img').getAttribute('aria-label');
+ const packedCard=page.locator('.outfit-card').first();
+ await expect(packedCard.locator('.outfit-preview-category')).toBeVisible();
+ const packedCategory=await packedCard.locator('.outfit-preview-category').innerText();
+ expect(['Travel','Party','Smart casual','Cafe / coffee','Restaurant / dinner']).toContain(packedCategory);
+ const packedBoard=await packedCard.getByRole('img').getAttribute('aria-label');
  const originalCapsule=await capsule.locator('article > strong').allTextContents();
  details=await open();
  await details.getByRole('button',{name:'Like outfit',exact:true}).click();
