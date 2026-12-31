@@ -1,4 +1,5 @@
 import {test,expect,chromium,type BrowserContext,type Browser} from '@playwright/test';
+import {newItem,type State} from '../src/model.ts';
 test.use({serviceWorkers:"block"});
 const base='https://bddmztoxtqkfdsljdykz.supabase.co';
 const uid='4e80cfe0-2eec-4cba-8e55-879f747be30e';
@@ -30,6 +31,30 @@ test('email login and revision-based cross-device synchronization (mock server)'
  await expect(page.getByTitle(user.email,{exact:true})).toBeVisible();return page}
  const first=await device(browser);await first.getByRole('button',{name:'Add garment',exact:true}).first().click();await first.getByRole('button',{name:'Enter details manually (optional)'}).click();await first.getByRole('dialog').getByLabel('Item name').fill('Synced navy shirt');await first.getByRole('dialog').getByRole('button',{name:'Save garment'}).click();await expect.poll(()=>row?.revision).toBe(1);
  const secondBrowser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--single-process']}:{headless:true});const second=await device(secondBrowser);await expect(second.getByRole('button',{name:'Wardrobe pieces 1'})).toBeVisible();if(isMobile)await second.locator('.mobile-nav').getByRole('button',{name:'Wardrobe',exact:true}).click();else await second.locator('.sidebar').getByRole('button',{name:'Wardrobe',exact:true}).click();await expect(second.getByText('Synced navy shirt',{exact:true})).toBeVisible();
+ // Simulate further garments created by the other device, then verify focus sync
+ // retrieves them without a reload. Save and schedule an actual suggested look.
+ const state=row!.payload as State;
+ const pants={...newItem('Bottom'),id:'pants-sync',name:'Synced beige trousers',color:'Beige' as const,kind:'Trousers',formal:3};
+ const shoe={...newItem('Shoes'),id:'shoes-sync',name:'Synced loafers',color:'Brown' as const,kind:'Loafers',formal:3};
+ row={...row!,revision:row!.revision+1,payload:{...state,items:[...state.items,pants,shoe]}};
+ const navigate=async(p:typeof first,name:string)=>{await (isMobile?p.locator('.mobile-nav'):p.locator('.sidebar')).getByRole('button',{name,exact:true}).click()};
+ await second.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await expect(second.getByText('Synced beige trousers',{exact:true})).toBeVisible();
+ await navigate(second,'Stylist');
+ await second.getByRole('button',{name:/View outfit details/}).first().click();
+ const details=second.getByRole('dialog',{name:'Outfit details'});
+ await details.getByRole('button',{name:'Save',exact:true}).click();
+ const date=await second.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+1);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)});
+ await details.getByLabel('Outfit date').fill(date);
+ await details.getByRole('button',{name:'Plan',exact:true}).click();
+ await expect.poll(()=>{const s=row?.payload as State|undefined;return [s?.saved.length,s?.wear.length]}).toEqual([1,1]);
+ await navigate(first,'Calendar');
+ await first.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await expect(first.locator('.history').getByRole('button').first()).toBeVisible();
+ await first.locator('.history').getByRole('button').first().click();
+ await expect(first.getByRole('button',{name:'Mark worn'})).toBeVisible();
+ await navigate(first,'Stylist');
+ await expect(first.getByRole('button',{name:'Remove saved outfit'})).toBeVisible();
  await secondBrowser.close();
 });
 
