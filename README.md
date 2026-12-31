@@ -142,3 +142,8 @@ Authenticated devices refresh on foreground, focus, reconnect, and every 15 seco
 ### Current-location weather
 
 By default, the browser requests device location and obtains current conditions from Open-Meteo using coordinates rounded to two decimal places. It refreshes on opening, returning to the app, reconnecting and periodically while visible. No location history or device coordinates are saved in Supabase. The dashboard identifies device-based weather as “Current location”; the saved city is a clearly labeled fallback, not assumed to be the current location. In Settings, switch off device location to use the fallback city by choice. If neither live source is available, the manual temperature is used. The Stylist uses the colder air/apparent reading in cool conditions and retains intentional manual overrides; Packing retains its independent destination temperature.
+
+
+### Saved outfits
+
+Saved outfits have their own navigation destination (Saved in the phone's bottom bar, Saved outfits in the sidebar). The page reads the existing saved-look collection, shows the compact outfit boards, and supports detail/plan/log actions and removal. The newest saved outfits appear first. Removing a saved reference does not delete clothes or previously scheduled calendar entries. Signed-in users can refresh the saved collection from their account, and the local collection remains available offline.
