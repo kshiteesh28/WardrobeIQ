@@ -162,4 +162,3 @@ body:has(.outfit-detail-dialog[open]){overflow:hidden}
 .saved-outfit-entry>.text-link{align-self:flex-start;padding:6px 2px}
 .sidebar nav{min-height:0;overflow-y:auto}
 .sidebar-bottom{flex-shrink:0}
-@media(max-width:790px){.mobile-nav button{flex:1 1 0;min-width:0;min-height:44px;justify-content:center;gap:4px}}

@@ -18,7 +18,8 @@ test('combined outfit board, automatic cutout and photo recapture checklist',asy
  await expect(page.getByRole('heading',{name:'Photos to review (1)'})).toBeVisible();
  await expect(page.getByText(/Low resolution — Use the camera/)).toBeVisible();
  await expect(page.getByRole('button',{name:'Replace photo'})).toBeVisible();
- await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Saved outfits',exact:true}).click();
+ if(isMobile)await page.locator('.mobile-nav').getByRole('button',{name:'More',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Saved outfits',exact:true}).click();
  const card=page.locator('.outfit-card').last();
  await expect(card.getByRole('img',{name:'Outfit board: Olive shirt, Black jeans, White sneakers'})).toBeVisible();
  await expect(card.locator('canvas')).toHaveCount(1);
@@ -41,7 +42,8 @@ test('combined outfit board, automatic cutout and photo recapture checklist',asy
  await page.getByRole('button',{name:'Use original',exact:true}).click();
  await expect(page.getByText('0 of 1 garment photos have reusable cutouts.')).toBeVisible();
  await expect(page.getByRole('button',{name:'Use original',exact:true})).toHaveCount(0);
- await page.locator(isMobile?'.mobile-nav':'.sidebar').getByRole('button',{name:'Saved outfits',exact:true}).click();
+ if(isMobile)await page.locator('.mobile-nav').getByRole('button',{name:'More',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Saved outfits',exact:true}).click();
  await expect(card.getByRole('img',{name:'Outfit board: Olive shirt, Black jeans, White sneakers'})).toBeVisible();
  await card.getByRole('button',{name:/View outfit details/}).click();await expect(details.getByText(/Original photos shown/)).toBeVisible();await details.getByRole('button',{name:'Close outfit details'}).click();
 });

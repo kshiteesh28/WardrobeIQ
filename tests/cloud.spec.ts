@@ -37,7 +37,7 @@ test('email login and revision-based cross-device synchronization (mock server)'
  const pants={...newItem('Bottom'),id:'pants-sync',name:'Synced beige trousers',color:'Beige' as const,kind:'Trousers',formal:3};
  const shoe={...newItem('Shoes'),id:'shoes-sync',name:'Synced loafers',color:'Brown' as const,kind:'Loafers',formal:3};
  row={...row!,revision:row!.revision+1,payload:{...state,items:[...state.items,pants,shoe]}};
- const navigate=async(p:typeof first,name:string)=>{await (isMobile?p.locator('.mobile-nav'):p.locator('.sidebar')).getByRole('button',{name,exact:true}).click()};
+ const navigate=async(p:typeof first,name:string)=>{if(isMobile&&name==='Saved outfits'){await p.locator('.mobile-nav').getByRole('button',{name:'More',exact:true}).click();await p.locator('.sidebar').getByRole('button',{name,exact:true}).click()}else await (isMobile?p.locator('.mobile-nav'):p.locator('.sidebar')).getByRole('button',{name,exact:true}).click()};
  await second.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await expect(second.getByText('Synced beige trousers',{exact:true})).toBeVisible();
  await navigate(second,'Stylist');
