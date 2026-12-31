@@ -4,7 +4,8 @@ import {createClient} from '@supabase/supabase-js';
 import {initialState,colors,normalizeWardrobeTypes,type State,type Color,type Item} from './model.ts';
 import {cutoutCurrent} from './cutoutCore.ts';
 export const supabase=createClient(import.meta.env.VITE_SUPABASE_URL||'https://bddmztoxtqkfdsljdykz.supabase.co',import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||'sb_publishable_OUT98ACOU6Tmvc8R8cKENA_fzVuY3Fe');
-export interface Snapshot {state:State;revision:number;dirty:boolean}
+// base records the last synchronized state before local edits, for safe three-way reconciliation.
+export interface Snapshot {state:State;revision:number;dirty:boolean;base?:State}
 const db=new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('wardrobeiq-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('profiles');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
 export async function readLocal(key:string):Promise<Snapshot>{const d=await db;return new Promise((res,rej)=>{const req=d.transaction('profiles').objectStore('profiles').get(key);req.onsuccess=()=>{const snap:Snapshot=req.result||{state:initialState(key==='local'),revision:0,dirty:false};res({...snap,state:normalizeWardrobeTypes(snap.state)})};req.onerror=()=>rej(req.error)})}
 export async function saveLocal(key:string,snap:Snapshot){const d=await db;return new Promise<void>((res,rej)=>{const tx=d.transaction('profiles','readwrite');tx.objectStore('profiles').put(snap,key);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
@@ -46,7 +47,7 @@ export async function pullCloud(uid:string,local:State):Promise<Snapshot|null>{
  const {data,error}=await supabase.from('wardrobe_state').select('payload,revision').eq('user_id',uid).maybeSingle();if(error)throw error;if(!data)return null;
  if(!validState(data.payload))throw Error('Cloud wardrobe has an unsupported format.');
  const normalized=normalizeWardrobeTypes(data.payload);
- return {state:await hydrate(uid,normalized,local),revision:Number(data.revision),dirty:normalized!==data.payload}
+ const state=await hydrate(uid,normalized,local);return {state,revision:Number(data.revision),dirty:normalized!==data.payload,base:normalized!==data.payload?data.payload:undefined}
 }
 export class Conflict extends Error {constructor(){super('Another device changed this wardrobe. Choose which version to keep.');this.name='Conflict'}}
 export async function pushCloud(uid:string,snap:Snapshot):Promise<Snapshot>{
