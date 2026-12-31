@@ -53,7 +53,8 @@ test('email login and revision-based cross-device synchronization (mock server)'
  await expect(first.locator('.history').getByRole('button').first()).toBeVisible();
  await first.locator('.history').getByRole('button').first().click();
  await expect(first.getByRole('button',{name:'Mark worn'})).toBeVisible();
- await navigate(first,'Stylist');
+ await navigate(first,'Saved outfits');
+ await expect(first.getByRole('heading',{name:'Saved outfits',exact:true})).toBeVisible();
  await expect(first.getByRole('button',{name:'Remove saved outfit'})).toBeVisible();
  await secondBrowser.close();
 });
