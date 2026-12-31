@@ -137,3 +137,8 @@ Cutout version 3 selectively audits saved cutouts from the original photos using
 ### Cross-device saved looks and outfit calendar
 
 Authenticated devices refresh on foreground, focus, reconnect, and every 15 seconds while visible; Stylist and Calendar expose a manual account refresh and sync status. Pending edits record their last synchronized ancestor. If another device advances the revision, a three-way merge preserves independent garment, saved outfit and calendar-record changes (including deletions); a conflicting edit to the same record remains explicit. A conditional revision write still protects against simultaneous pushes, with bounded retries. Older dirty snapshots without a common ancestor require manual conflict resolution; export a backup before choosing either version. No Supabase schema migration is required.
+
+
+### Current-location weather
+
+By default, the browser requests device location and obtains current conditions from Open-Meteo using coordinates rounded to two decimal places. It refreshes on opening, returning to the app, reconnecting and periodically while visible. No location history or device coordinates are saved in Supabase. The dashboard identifies device-based weather as “Current location”; the saved city is a clearly labeled fallback, not assumed to be the current location. In Settings, switch off device location to use the fallback city by choice. If neither live source is available, the manual temperature is used. The Stylist uses the colder air/apparent reading in cool conditions and retains intentional manual overrides; Packing retains its independent destination temperature.
